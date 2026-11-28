@@ -97,6 +97,7 @@ public class HitboxView extends View {
 
     private OnSettingsClickListener settingsClickListener;
     private OnLayoutChangeListener layoutChangeListener;
+    private int pendingLayoutType = 1; // 0 = none/custom/empty, 1 = hitbox, 2 = gamepad
 
     public interface OnSettingsClickListener {
         void onSettingsClick();
@@ -105,6 +106,7 @@ public class HitboxView extends View {
     public interface OnLayoutChangeListener {
         void onSelectedButtonChanged(HitboxButton button);
         void onLayoutModified();
+        default void onEditModeChanged(boolean isEditMode) {}
     }
 
     public HitboxView(Context context) {
@@ -310,6 +312,12 @@ public class HitboxView extends View {
         this.isEditMode = editMode;
         if (!editMode) {
             selectedButton = null;
+            if (layoutChangeListener != null) {
+                layoutChangeListener.onSelectedButtonChanged(null);
+            }
+        }
+        if (layoutChangeListener != null) {
+            layoutChangeListener.onEditModeChanged(editMode);
         }
         postInvalidate();
     }
@@ -345,6 +353,7 @@ public class HitboxView extends View {
         float baseRadius = getWidth() > 0 ? Math.min(getWidth(), getHeight()) * 0.082f : 60;
         btn.setCircleBounds(btn.cx, btn.cy, baseRadius);
         btn.isDuplicate = true;
+        btn.captureDefaults();
 
         buttons.add(btn);
         setSelectedButton(btn);
@@ -357,8 +366,8 @@ public class HitboxView extends View {
         String label = isDpad ? "D-Pad" : "ABXY Pad";
         int mask = isDpad ? (HitboxButton.BIT_UP | HitboxButton.BIT_DOWN | HitboxButton.BIT_LEFT | HitboxButton.BIT_RIGHT)
                           : (HitboxButton.BIT_LP | HitboxButton.BIT_MP | HitboxButton.BIT_LK | HitboxButton.BIT_MK);
-        int normalColor = isDpad ? Color.parseColor("#1E293B") : Color.parseColor("#2D2436");
-        int pressedColor = isDpad ? Color.parseColor("#00B099") : Color.parseColor("#00E676");
+        int normalColor = isDpad ? Color.parseColor("#1E293B") : Color.parseColor("#1E293B");
+        int pressedColor = isDpad ? Color.parseColor("#00B099") : Color.parseColor("#00E5FF");
 
         HitboxButton btn = new HitboxButton(
                 btnId + "_add_" + System.currentTimeMillis() % 1000,
@@ -376,6 +385,7 @@ public class HitboxView extends View {
         float baseRadius = getWidth() > 0 ? Math.min(getWidth(), getHeight()) * 0.16f : 120;
         btn.setCircleBounds(btn.cx, btn.cy, baseRadius);
         btn.isDuplicate = true;
+        btn.captureDefaults();
 
         buttons.add(btn);
         setSelectedButton(btn);
@@ -450,6 +460,16 @@ public class HitboxView extends View {
         notifyLayoutModified();
     }
 
+    public void resetSelectedButtonToDefault() {
+        if (selectedButton == null) return;
+        selectedButton.resetToDefaults();
+        if (layoutChangeListener != null) {
+            layoutChangeListener.onSelectedButtonChanged(selectedButton);
+        }
+        postInvalidate();
+        notifyLayoutModified();
+    }
+
     private void notifyLayoutModified() {
         if (layoutChangeListener != null) {
             layoutChangeListener.onLayoutModified();
@@ -505,6 +525,7 @@ public class HitboxView extends View {
                     HitboxButton btn = HitboxButton.fromJson(array.getJSONObject(i));
                     buttons.add(btn);
                 }
+                pendingLayoutType = 0;
                 postInvalidate();
             }
         } catch (JSONException e) {
@@ -512,7 +533,104 @@ public class HitboxView extends View {
         }
     }
 
+    public void clearAllButtons() {
+        pendingLayoutType = 0;
+        buttons.clear();
+        setSelectedButton(null);
+        postInvalidate();
+    }
+
+    public void createGamepadButtons() {
+        pendingLayoutType = 2;
+        buttons.clear();
+
+        int cBumperNorm = Color.parseColor("#2D2436");
+        int cBumperPress = Color.parseColor("#FF0055");
+        int cTriggerNorm = Color.parseColor("#1E2E40");
+        int cTriggerPress = Color.parseColor("#00B0FF");
+        int cAuxNorm = Color.parseColor("#151D2A");
+        int cAuxPress = Color.parseColor("#FFB300");
+
+        HitboxButton dpad = new HitboxButton("DPAD_DISC", "D-Pad", "",
+                HitboxButton.BIT_UP | HitboxButton.BIT_DOWN | HitboxButton.BIT_LEFT | HitboxButton.BIT_RIGHT,
+                Color.parseColor("#1E293B"), Color.parseColor("#00B099"), Color.parseColor("#00B099"));
+        dpad.isDisc = true;
+        dpad.discType = HitboxButton.DiscType.DPAD;
+
+        HitboxButton abxy = new HitboxButton("ABXY_DISC", "ABXY Pad", "",
+                HitboxButton.BIT_LP | HitboxButton.BIT_MP | HitboxButton.BIT_LK | HitboxButton.BIT_MK,
+                Color.parseColor("#1E293B"), Color.parseColor("#00E5FF"), Color.parseColor("#00E5FF"));
+        abxy.isDisc = true;
+        abxy.discType = HitboxButton.DiscType.ABXY;
+
+        HitboxButton leftStick = new HitboxButton("LEFT_STICK", "LS", "LEFT STICK",
+                HitboxButton.BIT_LEFT_STICK, Color.parseColor("#1E293B"), Color.parseColor("#00B099"), Color.parseColor("#00B099"));
+        HitboxButton rightStick = new HitboxButton("RIGHT_STICK", "RS", "RIGHT STICK",
+                HitboxButton.BIT_RIGHT_STICK, Color.parseColor("#1E293B"), Color.parseColor("#00B099"), Color.parseColor("#00B099"));
+
+        buttons.add(dpad);
+        buttons.add(leftStick);
+        buttons.add(abxy);
+        buttons.add(rightStick);
+
+        buttons.add(new HitboxButton("AK", "LT", "LT", HitboxButton.BIT_AK, cTriggerNorm, cTriggerPress, cTriggerPress));
+        buttons.add(new HitboxButton("AP", "LB", "LB", HitboxButton.BIT_AP, cBumperNorm, cBumperPress, cBumperPress));
+        buttons.add(new HitboxButton("HP", "RB", "RB", HitboxButton.BIT_HP, cBumperNorm, cBumperPress, cBumperPress));
+        buttons.add(new HitboxButton("HK", "RT", "RT", HitboxButton.BIT_HK, cTriggerNorm, cTriggerPress, cTriggerPress));
+
+        buttons.add(new HitboxButton("SEL", "SEL", "COIN", HitboxButton.BIT_SELECT, cAuxNorm, cAuxPress, cAuxPress));
+        buttons.add(new HitboxButton("HOM", "HOME", "HOME", HitboxButton.BIT_HOME, cAuxNorm, cAuxPress, cAuxPress));
+        buttons.add(new HitboxButton("STA", "STA", "OPTIONS", HitboxButton.BIT_START, cAuxNorm, cAuxPress, cAuxPress));
+        buttons.add(new HitboxButton("TPAD", "TM", "TURBO", HitboxButton.BIT_TOUCHPAD, cAuxNorm, cAuxPress, cAuxPress));
+
+        if (getWidth() > 0 && getHeight() > 0) {
+            layoutGamepadPositions(getWidth(), getHeight());
+        }
+        setSelectedButton(null);
+        postInvalidate();
+    }
+
+    private void layoutGamepadPositions(int w, int h) {
+        float unit = Math.min(w, h);
+        float discRadius = unit * 0.21f;
+        float stickRadius = unit * 0.145f;
+        float shoulderW = unit * 0.16f;
+        float shoulderH = unit * 0.085f;
+        float auxW = unit * 0.115f;
+        float auxH = unit * 0.068f;
+
+        for (HitboxButton btn : buttons) {
+            if (btn.id.equals("DPAD_DISC")) {
+                btn.setCircleBounds(w * 0.17f, h * 0.45f, discRadius);
+            } else if (btn.id.equals("LEFT_STICK")) {
+                btn.setCircleBounds(w * 0.335f, h * 0.72f, stickRadius);
+            } else if (btn.id.equals("ABXY_DISC")) {
+                btn.setCircleBounds(w * 0.83f, h * 0.45f, discRadius);
+            } else if (btn.id.equals("RIGHT_STICK")) {
+                btn.setCircleBounds(w * 0.665f, h * 0.72f, stickRadius);
+            } else if (btn.id.equals("AK")) {
+                btn.setRectBounds(w * 0.11f, h * 0.14f, shoulderW, shoulderH);
+            } else if (btn.id.equals("AP")) {
+                btn.setRectBounds(w * 0.21f, h * 0.14f, shoulderW, shoulderH);
+            } else if (btn.id.equals("HP")) {
+                btn.setRectBounds(w * 0.79f, h * 0.14f, shoulderW, shoulderH);
+            } else if (btn.id.equals("HK")) {
+                btn.setRectBounds(w * 0.89f, h * 0.14f, shoulderW, shoulderH);
+            } else if (btn.id.equals("SEL")) {
+                btn.setRectBounds(w * 0.425f, h * 0.20f, auxW, auxH);
+            } else if (btn.id.equals("HOM")) {
+                btn.setRectBounds(w * 0.50f, h * 0.20f, auxW, auxH);
+            } else if (btn.id.equals("STA")) {
+                btn.setRectBounds(w * 0.575f, h * 0.20f, auxW, auxH);
+            } else if (btn.id.equals("TPAD")) {
+                btn.setRectBounds(w * 0.50f, h * 0.34f, auxW, auxH);
+            }
+            btn.captureDefaults();
+        }
+    }
+
     public void createDefaultButtons() {
+        pendingLayoutType = 1;
         buttons.clear();
 
         int cDirNorm = Color.parseColor("#1E293B");
@@ -575,8 +693,10 @@ public class HitboxView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (buttons.isEmpty() || buttons.get(0).cx == 0) {
+        if (pendingLayoutType == 1 && (buttons.isEmpty() || buttons.get(0).cx == 0)) {
             layoutDefaultPositions(w, h);
+        } else if (pendingLayoutType == 2 && (buttons.isEmpty() || buttons.get(0).cx == 0)) {
+            layoutGamepadPositions(w, h);
         }
     }
 
@@ -632,6 +752,7 @@ public class HitboxView extends View {
                 btn.setRectBounds(auxStartX + i * auxSpacing, auxY, auxW, auxH);
                 i++;
             }
+            btn.captureDefaults();
         }
     }
 
@@ -1055,49 +1176,94 @@ public class HitboxView extends View {
                         canvas.drawRoundRect(selRect, 16, 16, paintSelection);
                     }
                 } else {
-                    // Rose Arc Circle Mode
-                    RectF oval = new RectF(btn.cx - btn.radius, btn.cy - btn.radius, btn.cx + btn.radius, btn.cy + btn.radius);
-
-                    for (int z = 0; z < 8; z++) {
-                        float startAngle = -22.5f + z * 45.0f;
-                        int segMask = getSegmentMask(btn.discType, z);
-                        boolean lit = (activeMask != 0) && ((activeMask & segMask) == segMask);
-                        paintFill.setColor(lit ? btn.pressedColor : btn.normalColor);
-                        canvas.drawArc(oval, startAngle, 45.0f, true, paintFill);
-
-                        double rad = Math.toRadians(startAngle);
-                        paintStroke.setColor(Color.parseColor("#475569"));
-                        canvas.drawLine(btn.cx, btn.cy, (float) (btn.cx + btn.radius * Math.cos(rad)), (float) (btn.cy + btn.radius * Math.sin(rad)), paintStroke);
-                    }
-
-                    // Outer Circle Border
-                    paintStroke.setColor(pressed ? Color.WHITE : Color.parseColor("#475569"));
+                    // Orbital Halo + Radial Ticks Rose Mode
+                    paintFill.setColor(Color.parseColor("#171B26"));
+                    canvas.drawCircle(btn.cx, btn.cy, btn.radius, paintFill);
+                    paintStroke.setColor(pressed ? Color.parseColor("#94A3B8") : Color.parseColor("#475569"));
                     canvas.drawCircle(btn.cx, btn.cy, btn.radius, paintStroke);
 
-                    // Center Circle (Dead Zone)
+                    // Outer orbital track
+                    Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    trackPaint.setStyle(Paint.Style.STROKE);
+                    trackPaint.setStrokeWidth(3.0f);
+                    trackPaint.setColor(Color.argb(102, 71, 85, 105));
+                    canvas.drawCircle(btn.cx, btn.cy, btn.radius * 0.84f, trackPaint);
+
+                    // Inner dead-zone halo (20% radius)
                     float centerRadius = btn.radius * 0.20f;
-                    paintFill.setColor(btn.normalColor);
+                    paintFill.setColor(Color.parseColor("#1E2432"));
                     canvas.drawCircle(btn.cx, btn.cy, centerRadius, paintFill);
+                    paintStroke.setColor(pressed ? btn.pressedColor : Color.parseColor("#475569"));
                     canvas.drawCircle(btn.cx, btn.cy, centerRadius, paintStroke);
 
-                    // Labels on cardinal zones ONLY (Right, Down, Left, Up)
-                    if (showButtonText) {
-                        paintTextMain.setTextSize(btn.radius * 0.35f);
-                        String labelUp    = (btn.discType == HitboxButton.DiscType.DPAD) ? "▲" : "Y";
-                        String labelDown  = (btn.discType == HitboxButton.DiscType.DPAD) ? "▼" : "A";
-                        String labelLeft  = (btn.discType == HitboxButton.DiscType.DPAD) ? "◄" : "X";
-                        String labelRight = (btn.discType == HitboxButton.DiscType.DPAD) ? "►" : "B";
-
-                        float labelDist = btn.radius * 0.62f;
-                        // Right (z=0)
-                        canvas.drawText(labelRight, btn.cx + labelDist, btn.cy + btn.radius * 0.12f, paintTextMain);
-                        // Down (z=2)
-                        canvas.drawText(labelDown, btn.cx, btn.cy + labelDist + btn.radius * 0.12f, paintTextMain);
-                        // Left (z=4)
-                        canvas.drawText(labelLeft, btn.cx - labelDist, btn.cy + btn.radius * 0.12f, paintTextMain);
-                        // Up (z=6)
-                        canvas.drawText(labelUp, btn.cx, btn.cy - labelDist + btn.radius * 0.12f, paintTextMain);
+                    // Diagonal radial ticks (zones 1, 3, 5, 7)
+                    int[] diagZones = new int[]{7, 1, 3, 5};
+                    double[] diagAngles = new double[]{-Math.PI / 4.0, Math.PI / 4.0, 3.0 * Math.PI / 4.0, -3.0 * Math.PI / 4.0};
+                    Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    tickPaint.setStyle(Paint.Style.STROKE);
+                    tickPaint.setStrokeCap(Paint.Cap.ROUND);
+                    float r1 = btn.radius * 0.72f;
+                    float r2 = btn.radius * 0.88f;
+                    for (int t = 0; t < 4; t++) {
+                        int segMask = getSegmentMask(btn.discType, diagZones[t]);
+                        boolean lit = (activeMask != 0) && ((activeMask & segMask) == segMask);
+                        tickPaint.setColor(lit ? Color.WHITE : Color.parseColor("#475569"));
+                        tickPaint.setStrokeWidth(lit ? 7.0f : 4.0f);
+                        float x1 = btn.cx + (float) Math.cos(diagAngles[t]) * r1;
+                        float y1 = btn.cy + (float) Math.sin(diagAngles[t]) * r1;
+                        float x2 = btn.cx + (float) Math.cos(diagAngles[t]) * r2;
+                        float y2 = btn.cy + (float) Math.sin(diagAngles[t]) * r2;
+                        canvas.drawLine(x1, y1, x2, y2, tickPaint);
                     }
+
+                    // Cardinal floating rounded pods
+                    float podDist = btn.radius * 0.56f;
+                    float podW = btn.radius * 0.44f;
+                    float podH = btn.radius * 0.38f;
+                    boolean isDpad = btn.discType == HitboxButton.DiscType.DPAD;
+
+                    int[] cardMasks = isDpad
+                            ? new int[]{HitboxButton.BIT_UP, HitboxButton.BIT_DOWN, HitboxButton.BIT_LEFT, HitboxButton.BIT_RIGHT}
+                            : new int[]{HitboxButton.BIT_MP, HitboxButton.BIT_LK, HitboxButton.BIT_LP, HitboxButton.BIT_MK};
+                    String[] cardLabels = isDpad
+                            ? new String[]{"▲", "▼", "◄", "►"}
+                            : new String[]{"Y", "A", "X", "B"};
+                    double[] cardAngles = new double[]{-Math.PI / 2.0, Math.PI / 2.0, Math.PI, 0.0};
+                    int[] cardNormColors = isDpad
+                            ? new int[]{Color.parseColor("#232D3F"), Color.parseColor("#232D3F"), Color.parseColor("#232D3F"), Color.parseColor("#232D3F")}
+                            : new int[]{Color.parseColor("#5F5F00"), Color.parseColor("#005F00"), Color.parseColor("#00005F"), Color.parseColor("#5F0000")};
+                    int[] cardPressColors = isDpad
+                            ? new int[]{Color.parseColor("#00B099"), Color.parseColor("#00B099"), Color.parseColor("#00B099"), Color.parseColor("#00B099")}
+                            : new int[]{Color.parseColor("#FFFF00"), Color.parseColor("#00FF00"), Color.parseColor("#0000FF"), Color.parseColor("#FF0000")};
+
+                    int savedTextColor = paintTextMain.getColor();
+                    paintTextMain.setTextSize(btn.radius * 0.24f);
+
+                    for (int c = 0; c < 4; c++) {
+                        boolean lit = (activeMask & cardMasks[c]) == cardMasks[c];
+                        float px = btn.cx + (float) Math.cos(cardAngles[c]) * podDist;
+                        float py = btn.cy + (float) Math.sin(cardAngles[c]) * podDist;
+
+                        if (lit) {
+                            paintGlow.setStyle(Paint.Style.FILL);
+                            paintGlow.setColor(cardPressColors[c]);
+                            paintGlow.setAlpha(76);
+                            RectF podGlow = new RectF(px - podW / 2f - 8f, py - podH / 2f - 8f, px + podW / 2f + 8f, py + podH / 2f + 8f);
+                            canvas.drawRoundRect(podGlow, 22f, 22f, paintGlow);
+                        }
+
+                        RectF podRect = new RectF(px - podW / 2f, py - podH / 2f, px + podW / 2f, py + podH / 2f);
+                        paintFill.setColor(lit ? cardPressColors[c] : cardNormColors[c]);
+                        canvas.drawRoundRect(podRect, 18f, 18f, paintFill);
+                        paintStroke.setColor(lit ? Color.WHITE : Color.parseColor("#475569"));
+                        canvas.drawRoundRect(podRect, 18f, 18f, paintStroke);
+
+                        if (showButtonText) {
+                            paintTextMain.setColor((lit && "Y".equals(cardLabels[c])) ? Color.parseColor("#111827") : Color.WHITE);
+                            canvas.drawText(cardLabels[c], px, py + btn.radius * 0.085f, paintTextMain);
+                        }
+                    }
+                    paintTextMain.setColor(savedTextColor);
 
                     if (isEditMode && btn == selectedButton) {
                         canvas.drawCircle(btn.cx, btn.cy, btn.radius + 10, paintSelection);

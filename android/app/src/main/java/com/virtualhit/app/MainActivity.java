@@ -23,6 +23,7 @@ public class MainActivity extends AppCompatActivity implements SocketClient.Conn
     private static final String KEY_SLOT_PREFIX = "layout_slot_"; // 1, 2, 3
 
     private HitboxView hitboxView;
+    private FloatingEditorPopup floatingEditorPopup;
     private SettingsSidePanel sidePanel;
     private SocketClient socketClient;
     private SharedPreferences prefs;
@@ -67,12 +68,21 @@ public class MainActivity extends AppCompatActivity implements SocketClient.Conn
             hitboxView.importLayoutJson(activeLayoutJson);
         }
 
-        // 2. Layer 2: Socket Client
+        // 2. Layer 2: Socket Client & Floating Editor Popup
         socketClient = new SocketClient(savedHost, savedPort);
         socketClient.setConnectionListener(this);
         hitboxView.setSocketClient(socketClient);
 
-        // 3. Layer 3: Right Slide-out Settings Side Panel
+        floatingEditorPopup = new FloatingEditorPopup(this, hitboxView, () -> {
+            if (sidePanel != null) {
+                sidePanel.syncEditMode(false);
+            }
+        });
+        floatingEditorPopup.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootLayout.addView(floatingEditorPopup);
+
+        // 3. Layer 3: Settings Panel
         sidePanel = new SettingsSidePanel(this, hitboxView, socketClient, new SettingsSidePanel.OnPanelEventListener() {
             @Override
             public void onSaveConnection(String host, int port) {
@@ -92,7 +102,17 @@ public class MainActivity extends AppCompatActivity implements SocketClient.Conn
             public void onLoadLayoutSlot(int slotIndex) {
                 String slotJson = prefs.getString(KEY_SLOT_PREFIX + slotIndex, null);
                 if (slotJson == null || slotJson.isEmpty()) {
-                    Toast.makeText(MainActivity.this, "Custom " + slotIndex + " is empty.", Toast.LENGTH_SHORT).show();
+                    if (slotIndex == 1) {
+                        hitboxView.createDefaultButtons();
+                        Toast.makeText(MainActivity.this, "Loaded Custom 1 (Default Hitbox)", Toast.LENGTH_SHORT).show();
+                    } else if (slotIndex == 2) {
+                        hitboxView.createGamepadButtons();
+                        Toast.makeText(MainActivity.this, "Loaded Custom 2 (Gamepad)", Toast.LENGTH_SHORT).show();
+                    } else {
+                        hitboxView.clearAllButtons();
+                        Toast.makeText(MainActivity.this, "Loaded Custom 3 (Empty Canvas)", Toast.LENGTH_SHORT).show();
+                    }
+                    saveActiveLayoutPrefs();
                 } else {
                     hitboxView.importLayoutJson(slotJson);
                     saveActiveLayoutPrefs();
@@ -109,6 +129,33 @@ public class MainActivity extends AppCompatActivity implements SocketClient.Conn
         sidePanel.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         rootLayout.addView(sidePanel);
+
+        hitboxView.setOnLayoutChangeListener(new HitboxView.OnLayoutChangeListener() {
+            @Override
+            public void onSelectedButtonChanged(HitboxButton button) {
+                if (floatingEditorPopup != null) {
+                    floatingEditorPopup.updateSelection(button);
+                }
+                if (sidePanel != null) {
+                    sidePanel.updateSelectedButtonUI(button);
+                }
+            }
+
+            @Override
+            public void onLayoutModified() {
+                saveActiveLayoutPrefs();
+            }
+
+            @Override
+            public void onEditModeChanged(boolean isEditMode) {
+                if (sidePanel != null) {
+                    sidePanel.syncEditMode(isEditMode);
+                }
+                if (floatingEditorPopup != null) {
+                    floatingEditorPopup.updateSelection(hitboxView.getSelectedButton());
+                }
+            }
+        });
 
         setContentView(rootLayout);
 

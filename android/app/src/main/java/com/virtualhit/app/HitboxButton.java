@@ -76,6 +76,18 @@ public class HitboxButton {
     public int pressedColor;
     public int activeGlowColor;
 
+    // Default snapshot for "Set Default" reset
+    public boolean hasDefaults = false;
+    public float defaultCx;
+    public float defaultCy;
+    public float defaultRadius;
+    public Shape defaultShape = Shape.CIRCLE;
+    public float defaultCustomWidth = 0;
+    public float defaultCustomHeight = 0;
+    public boolean defaultIsPillShape = false;
+    public int defaultNormalColor;
+    public int defaultPressedColor;
+
     private final Set<Integer> activePointerIds = new HashSet<>();
 
     public HitboxButton(String id, String label, String subLabel, int bitFlag,
@@ -336,6 +348,36 @@ public class HitboxButton {
         }
     }
 
+    public void captureDefaults() {
+        this.hasDefaults = true;
+        this.defaultCx = this.cx;
+        this.defaultCy = this.cy;
+        this.defaultRadius = this.radius;
+        this.defaultShape = this.shape;
+        this.defaultCustomWidth = this.customWidth;
+        this.defaultCustomHeight = this.customHeight;
+        this.defaultIsPillShape = this.isPillShape;
+        this.defaultNormalColor = this.normalColor;
+        this.defaultPressedColor = this.pressedColor;
+    }
+
+    public void resetToDefaults() {
+        if (!hasDefaults) return;
+        this.cx = this.defaultCx;
+        this.cy = this.defaultCy;
+        this.radius = this.defaultRadius;
+        this.shape = (isJoystick || isDisc) ? Shape.CIRCLE : this.defaultShape;
+        this.customWidth = this.defaultCustomWidth;
+        this.customHeight = this.defaultCustomHeight;
+        this.isPillShape = this.defaultIsPillShape;
+        this.normalColor = this.defaultNormalColor;
+        this.pressedColor = this.defaultPressedColor;
+        this.activeGlowColor = this.defaultPressedColor;
+        if (isDisc) {
+            this.discIsSquare = false;
+        }
+    }
+
     public JSONObject toJson() throws JSONException {
         JSONObject obj = new JSONObject();
         obj.put("id", id);
@@ -360,6 +402,18 @@ public class HitboxButton {
         obj.put("normalColor", normalColor);
         obj.put("pressedColor", pressedColor);
         obj.put("activeGlowColor", activeGlowColor);
+        if (hasDefaults) {
+            obj.put("hasDefaults", true);
+            obj.put("defaultCx", defaultCx);
+            obj.put("defaultCy", defaultCy);
+            obj.put("defaultRadius", defaultRadius);
+            obj.put("defaultShape", defaultShape.name());
+            obj.put("defaultCustomWidth", defaultCustomWidth);
+            obj.put("defaultCustomHeight", defaultCustomHeight);
+            obj.put("defaultIsPillShape", defaultIsPillShape);
+            obj.put("defaultNormalColor", defaultNormalColor);
+            obj.put("defaultPressedColor", defaultPressedColor);
+        }
         return obj;
     }
 
@@ -388,6 +442,20 @@ public class HitboxButton {
         btn.isPillShape = obj.optBoolean("isPillShape", false);
         btn.isDuplicate = obj.optBoolean("isDuplicate", false);
         btn.isTurboActive = obj.optBoolean("isTurboActive", false);
+        if (obj.optBoolean("hasDefaults", false)) {
+            btn.hasDefaults = true;
+            btn.defaultCx = (float) obj.optDouble("defaultCx", btn.cx);
+            btn.defaultCy = (float) obj.optDouble("defaultCy", btn.cy);
+            btn.defaultRadius = (float) obj.optDouble("defaultRadius", btn.radius);
+            btn.defaultShape = Shape.valueOf(obj.optString("defaultShape", btn.shape.name()));
+            btn.defaultCustomWidth = (float) obj.optDouble("defaultCustomWidth", btn.customWidth);
+            btn.defaultCustomHeight = (float) obj.optDouble("defaultCustomHeight", btn.customHeight);
+            btn.defaultIsPillShape = obj.optBoolean("defaultIsPillShape", btn.isPillShape);
+            btn.defaultNormalColor = obj.optInt("defaultNormalColor", btn.normalColor);
+            btn.defaultPressedColor = obj.optInt("defaultPressedColor", btn.pressedColor);
+        } else {
+            btn.captureDefaults();
+        }
         return btn;
     }
 }
