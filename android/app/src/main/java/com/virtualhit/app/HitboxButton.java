@@ -42,6 +42,19 @@ public class HitboxButton {
     public static final int BIT_R3       = 1 << 17; // Right Stick Press
     public static final int BIT_LEFT_STICK  = 1 << 18; // Left Stick Analog Element
     public static final int BIT_RIGHT_STICK = 1 << 19; // Right Stick Analog Element
+    public static final int BIT_STEERING_WHEEL = 1 << 20; // Steering Wheel (LX)
+    public static final int BIT_PEDAL_THROTTLE = 1 << 21; // Throttle Slider (RT)
+    public static final int BIT_PEDAL_BRAKE    = 1 << 22; // Brake Slider (LT)
+    public static final int BIT_PEDAL_COMBINED = 1 << 23; // Combined LT/RT Slider
+    public static final int BIT_GYRO_RESET     = 1 << 24; // Recalibrate Gyro to 0
+
+    public static final int PEDAL_THROTTLE = 0;
+    public static final int PEDAL_BRAKE    = 1;
+    public static final int PEDAL_COMBINED = 2;
+
+    public static final int DETECT_OFF      = 0;
+    public static final int DETECT_DECREASE = 1;
+    public static final int DETECT_INCREASE = 2;
 
     public String id;
     public String label;
@@ -62,6 +75,28 @@ public class HitboxButton {
     public boolean isDuplicate = false;
     public boolean isTurboActive = false;
     public boolean isJoystick = false;
+
+    // Racing & Gyro Properties
+    public boolean isSteeringWheel = false;
+    public int wheelAngleLimit = 360; // 120, 180, 300, 360, or -1 (Infinite)
+    public boolean wheelAutoReset = true;
+    public float wheelDeg = 0f;
+    public float wheelVisualDeg = 0f;
+    public float wheelPrevTouchAngle = 0f;
+
+    public boolean isPedal = false;
+    public int pedalType = PEDAL_THROTTLE; // 0=THROTTLE, 1=BRAKE, 2=COMBINED
+    public boolean pedalHorizontal = false;
+    public boolean pedalInvert = false;
+    public boolean pedalMaintain = false;
+    public int pedalDetectMode = DETECT_DECREASE; // 0=OFF, 1=DECREASE, 2=INCREASE
+    public float combinedDeadzone = 0.08f; // 0..0.25
+    public float pedalValue = 0f; // 0..1 for single, -1..1 for combined
+
+    public boolean isGyroReset = false;
+    public boolean gyroEnabled = false;
+    public boolean gyroAxisX = true;
+    public boolean gyroAxisY = true;
 
     // Disc Pad Properties
     public boolean isDisc = false;
@@ -100,10 +135,25 @@ public class HitboxButton {
         this.pressedColor = pressedColor;
         this.activeGlowColor = activeGlowColor;
         this.isJoystick = (bitFlag == BIT_LEFT_STICK || bitFlag == BIT_RIGHT_STICK || "LEFT_STICK".equals(id) || "RIGHT_STICK".equals(id));
+        this.isSteeringWheel = (bitFlag == BIT_STEERING_WHEEL || "WHEEL".equals(id));
+        this.isGyroReset = (bitFlag == BIT_GYRO_RESET || "GYRO_RESET".equals(id));
+        if (bitFlag == BIT_PEDAL_THROTTLE || bitFlag == BIT_PEDAL_BRAKE || bitFlag == BIT_PEDAL_COMBINED) {
+            this.isPedal = true;
+            this.pedalType = (bitFlag == BIT_PEDAL_BRAKE) ? PEDAL_BRAKE
+                    : (bitFlag == BIT_PEDAL_COMBINED ? PEDAL_COMBINED : PEDAL_THROTTLE);
+        }
+    }
+
+    public boolean isAnalogElement() {
+        return isJoystick || isSteeringWheel || isPedal;
+    }
+
+    public boolean isShapeLocked() {
+        return isJoystick || isDisc || isSteeringWheel || isPedal || isGyroReset;
     }
 
     public boolean isTurboAllowed() {
-        if (isJoystick || isDisc) return false;
+        if (isJoystick || isDisc || isSteeringWheel || isPedal || isGyroReset) return false;
         return (bitFlag == BIT_LK || bitFlag == BIT_MK || bitFlag == BIT_LP || bitFlag == BIT_MP
              || bitFlag == BIT_AP || bitFlag == BIT_AK || bitFlag == BIT_HP || bitFlag == BIT_HK);
     }
@@ -127,8 +177,12 @@ public class HitboxButton {
     }
 
     public float getEffectiveWidth() {
-        if (isJoystick) return radius * 2.0f;
-        if (isDisc) return radius * 2.0f;
+        if (isJoystick || isDisc || isSteeringWheel || isGyroReset) return radius * 2.0f;
+        if (isPedal) {
+            float len = customHeight > 0 ? customHeight : radius * 4.5f;
+            float thick = customWidth > 0 ? customWidth : radius * 2.0f;
+            return pedalHorizontal ? len : thick;
+        }
         if (shape == Shape.SQUARE || isPillShape) {
             return customWidth > 0 ? customWidth : radius * 2.0f;
         }
@@ -136,8 +190,12 @@ public class HitboxButton {
     }
 
     public float getEffectiveHeight() {
-        if (isJoystick) return radius * 2.0f;
-        if (isDisc) return radius * 2.0f;
+        if (isJoystick || isDisc || isSteeringWheel || isGyroReset) return radius * 2.0f;
+        if (isPedal) {
+            float len = customHeight > 0 ? customHeight : radius * 4.5f;
+            float thick = customWidth > 0 ? customWidth : radius * 2.0f;
+            return pedalHorizontal ? thick : len;
+        }
         if (shape == Shape.SQUARE || isPillShape) {
             return customHeight > 0 ? customHeight : radius * 2.0f;
         }
@@ -145,7 +203,12 @@ public class HitboxButton {
     }
 
     public boolean contains(float x, float y) {
-        if (!isJoystick && (isDisc ? discIsSquare : (shape == Shape.SQUARE || isPillShape))) {
+        if (isPedal) {
+            float w = getEffectiveWidth() + 16f;
+            float h = getEffectiveHeight() + 16f;
+            return x >= cx - w / 2.0f && x <= cx + w / 2.0f && y >= cy - h / 2.0f && y <= cy + h / 2.0f;
+        }
+        if (!isJoystick && !isSteeringWheel && !isGyroReset && (isDisc ? discIsSquare : (shape == Shape.SQUARE || isPillShape))) {
             float w = getEffectiveWidth();
             float h = getEffectiveHeight();
             float left = cx - w / 2.0f;
@@ -329,7 +392,7 @@ public class HitboxButton {
         if (isDisc) {
             return discActiveMask;
         }
-        if (isPressed() && !isJoystick) {
+        if (isPressed() && !isJoystick && !isSteeringWheel && !isPedal && !isGyroReset) {
             return bitFlag;
         }
         return 0;
@@ -399,6 +462,20 @@ public class HitboxButton {
             obj.put("discType", discType.name());
             obj.put("discIsSquare", discIsSquare);
         }
+        obj.put("isSteeringWheel", isSteeringWheel);
+        obj.put("wheelAngleLimit", wheelAngleLimit);
+        obj.put("wheelAutoReset", wheelAutoReset);
+        obj.put("isPedal", isPedal);
+        obj.put("pedalType", pedalType);
+        obj.put("pedalHorizontal", pedalHorizontal);
+        obj.put("pedalInvert", pedalInvert);
+        obj.put("pedalMaintain", pedalMaintain);
+        obj.put("pedalDetectMode", pedalDetectMode);
+        obj.put("combinedDeadzone", combinedDeadzone);
+        obj.put("isGyroReset", isGyroReset);
+        obj.put("gyroEnabled", gyroEnabled);
+        obj.put("gyroAxisX", gyroAxisX);
+        obj.put("gyroAxisY", gyroAxisY);
         obj.put("normalColor", normalColor);
         obj.put("pressedColor", pressedColor);
         obj.put("activeGlowColor", activeGlowColor);
@@ -442,6 +519,20 @@ public class HitboxButton {
         btn.isPillShape = obj.optBoolean("isPillShape", false);
         btn.isDuplicate = obj.optBoolean("isDuplicate", false);
         btn.isTurboActive = obj.optBoolean("isTurboActive", false);
+        btn.isSteeringWheel = obj.optBoolean("isSteeringWheel", bitFlag == BIT_STEERING_WHEEL);
+        btn.wheelAngleLimit = obj.optInt("wheelAngleLimit", 360);
+        btn.wheelAutoReset = obj.optBoolean("wheelAutoReset", true);
+        btn.isPedal = obj.optBoolean("isPedal", (bitFlag == BIT_PEDAL_THROTTLE || bitFlag == BIT_PEDAL_BRAKE || bitFlag == BIT_PEDAL_COMBINED));
+        btn.pedalType = obj.optInt("pedalType", btn.pedalType);
+        btn.pedalHorizontal = obj.optBoolean("pedalHorizontal", false);
+        btn.pedalInvert = obj.optBoolean("pedalInvert", false);
+        btn.pedalMaintain = obj.optBoolean("pedalMaintain", false);
+        btn.pedalDetectMode = obj.optInt("pedalDetectMode", DETECT_DECREASE);
+        btn.combinedDeadzone = (float) obj.optDouble("combinedDeadzone", 0.08);
+        btn.isGyroReset = obj.optBoolean("isGyroReset", bitFlag == BIT_GYRO_RESET);
+        btn.gyroEnabled = obj.optBoolean("gyroEnabled", false);
+        btn.gyroAxisX = obj.optBoolean("gyroAxisX", true);
+        btn.gyroAxisY = obj.optBoolean("gyroAxisY", true);
         if (obj.optBoolean("hasDefaults", false)) {
             btn.hasDefaults = true;
             btn.defaultCx = (float) obj.optDouble("defaultCx", btn.cx);

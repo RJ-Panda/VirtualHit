@@ -228,7 +228,7 @@ public class SettingsSidePanel extends FrameLayout {
         sidebarRail.addView(railSpacer);
 
         TextView footer = new TextView(context);
-        footer.setText("VirtualHit v1.4.0\nby RJ Panda");
+        footer.setText("VirtualHit v1.5.0\nby RJ Panda");
         footer.setTextColor(Color.parseColor("#64748B"));
         footer.setTextSize(10);
         footer.setPadding(dpToPx(context, 8), dpToPx(context, 4), dpToPx(context, 8), dpToPx(context, 2));
@@ -589,7 +589,7 @@ public class SettingsSidePanel extends FrameLayout {
 
         spinSlot = new Spinner(ctx);
         spinSlot.setBackground(createInputDrawable(ctx));
-        String[] slots = new String[]{"Custom 1 (Default Hitbox)", "Custom 2 (Gamepad)", "Custom 3 (Empty)"};
+        String[] slots = new String[]{"Custom 1 (Default Hitbox)", "Custom 2 (Gamepad)", "Custom 3 (Racing)"};
         spinSlot.setAdapter(new WhiteTextSpinnerAdapter(ctx, slots));
         slotsCard.addView(spinSlot);
 
@@ -876,6 +876,38 @@ public class SettingsSidePanel extends FrameLayout {
         hapticsIntensityLayout.addView(sbHapticIntensity);
         hapticsCard.addView(hapticsIntensityLayout);
 
+        // Gyroscope Settings
+        TextView lblGyroTitle = createFieldLabel(ctx, "Gyroscope Tilt Range");
+        lblGyroTitle.setPadding(0, dpToPx(ctx, 10), 0, dpToPx(ctx, 2));
+        GyroController gc = hitboxView.getGyroController();
+        int curTilt = gc != null ? Math.round(gc.getMaxTiltDegrees()) : 35;
+        TextView lblTiltVal = createFieldLabel(ctx, "Max Tilt Angle: " + curTilt + "°");
+        lblTiltVal.setTextColor(Color.parseColor("#94A3B8"));
+
+        SeekBar sbTilt = new SeekBar(ctx);
+        sbTilt.setMax(45); // 15..60
+        sbTilt.setProgress(Math.max(0, curTilt - 15));
+        sbTilt.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                int deg = progress + 15;
+                lblTiltVal.setText("Max Tilt Angle: " + deg + "°");
+                if (hitboxView.getGyroController() != null) {
+                    hitboxView.getGyroController().setMaxTiltDegrees(deg);
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {}
+        });
+
+        Button btnResetGyro = createStyledFullButton(ctx, "Reset Gyroscope to 0");
+        btnResetGyro.setOnClickListener(v -> hitboxView.recalibrateGyro());
+
+        hapticsCard.addView(lblGyroTitle);
+        hapticsCard.addView(lblTiltVal);
+        hapticsCard.addView(sbTilt);
+        hapticsCard.addView(btnResetGyro);
+
         row.addView(socdTurboCard);
         row.addView(hapticsCard);
         return row;
@@ -894,7 +926,7 @@ public class SettingsSidePanel extends FrameLayout {
         styleSwatch(swatchBtnNorm, btn.normalColor);
         styleSwatch(swatchBtnPress, btn.pressedColor);
 
-        boolean lockShape = btn.isDisc || btn.isJoystick;
+        boolean lockShape = btn.isShapeLocked();
         rgShape.setAlpha(lockShape ? 0.35f : 1.0f);
         rbRound.setEnabled(!lockShape);
         rbSquare.setEnabled(!lockShape);
@@ -968,6 +1000,9 @@ public class SettingsSidePanel extends FrameLayout {
         listContent.setOrientation(LinearLayout.VERTICAL);
 
         String[] buttonNames = new String[]{
+                "Steering Wheel (LX Axis)", "Throttle Pedal (RT Analog)",
+                "Brake Pedal (LT Analog)", "Combined Pedal (LT / RT)",
+                "Gyroscope Reset Button (0)",
                 "D-Pad Rose (Orbital Halo)", "ABXY Action Rose (Orbital Halo)",
                 "A (Light Kick)", "X (Light Punch)", "B (Medium Kick)", "Y (Medium Punch)",
                 "RB (Heavy Punch)", "RT (Heavy Kick)", "LB (Extra Punch)", "LT (Extra Kick)",
@@ -978,6 +1013,7 @@ public class SettingsSidePanel extends FrameLayout {
         };
 
         String[] buttonIds = new String[]{
+                "WHEEL", "PEDAL_RT", "PEDAL_LT", "PEDAL_COMBINED", "GYRO_RESET",
                 "DPAD_DISC", "ABXY_DISC",
                 "LK", "LP", "MK", "MP",
                 "HP", "HK", "AP", "AK",
@@ -988,6 +1024,7 @@ public class SettingsSidePanel extends FrameLayout {
         };
 
         String[] labels = new String[]{
+                "WHEEL", "RT", "LT", "LT/RT", "GYRO 0",
                 "D-Pad", "ABXY Pad",
                 "A", "X", "B", "Y",
                 "RB", "RT", "LB", "LT",
@@ -998,6 +1035,8 @@ public class SettingsSidePanel extends FrameLayout {
         };
 
         int[] bitFlags = new int[]{
+                HitboxButton.BIT_STEERING_WHEEL, HitboxButton.BIT_PEDAL_THROTTLE,
+                HitboxButton.BIT_PEDAL_BRAKE, HitboxButton.BIT_PEDAL_COMBINED, HitboxButton.BIT_GYRO_RESET,
                 0, 0,
                 HitboxButton.BIT_LK, HitboxButton.BIT_LP, HitboxButton.BIT_MK, HitboxButton.BIT_MP,
                 HitboxButton.BIT_HP, HitboxButton.BIT_HK, HitboxButton.BIT_AP, HitboxButton.BIT_AK,

@@ -1,34 +1,31 @@
 # VirtualHit 🕹️📱
 
-**VirtualHit** (v1.4.0) is a high-performance, ultra-low-latency Virtual Hitbox, Leverless Fightstick & Gamepad controller system for **Linux and Windows** fighting games, using any Android device (**Android 7.1.1 Nougat and newer**) tethered via USB.
+**VirtualHit** (v1.5.0) is a high-performance, ultra-low-latency Virtual Hitbox, Leverless Fightstick, Gamepad & Racing Controller system for **Linux and Windows**, using any Android device (**Android 7.1.1 Nougat and newer**) tethered via USB.
 
 > 📐 **Looking for the deep technical architecture, protocol specification, or design system tokens?** Check out the [DESIGN.md](DESIGN.md) specification document.
 
 ---
 
-## 🌟 Features in v1.4.0
+## 🌟 Features in v1.5.0
 
-- 🕹️ **Analog Joysticks (Left Stick `LJ` & Right Stick `RJ`)**:
-  - Full 360° analog joystick control with dynamic thumbstick knob motion, crosshair rendering, and snap-to-center physics.
-  - Transmits 16-bit signed shorts (`-32767` to `32767`) over a 24-byte low-latency binary network protocol.
-- 🎛️ **Disc Pad Elements (DPad & ABXY Pad)**:
-  - **DPad Disc**: Pointer-locked single-touch 8-directional directional rose (like the Xbox Elite controller d-pad). Fires combined cardinal bitmasks on diagonal zones. Supports SOCD cleaning.
-  - **ABXY Pad**: Multi-touch 8-directional action disc. Each finger independently activates its zone, allowing simultaneous opposing inputs (e.g. X+B or A+Y). No SOCD cleaning.
-  - Both elements support **Circle (rose arc)** and **Square (3×3 grid)** visual modes, cardinal-only labels, and 3-segment diagonal lighting.
-- ⚡ **Rapid-Fire Turbo Mode Engine**:
-  - Hold `TM` button and tap any action button to toggle Turbo rapid-fire (`⚡` badge).
-  - Configurable frequency slider (1–20 Hz) with global toggle.
-- 🎮 **Xbox Controller Layout & Colors**:
-  - Default Xbox action buttons: **A** (Green), **B** (Red), **X** (Blue), **Y** (Yellow), **LB**, **LT**, **RB**, **RT**, **HOME**, **TM**.
-  - Recognized by Steam Input, Linux `evdev`, and Windows ViGEmBus as a virtual Xbox 360 controller.
-- 🧹 **Hardware & Software SOCD Cleaning**:
-  - **Neutral**: `L+R = Neutral`, `D+U = Neutral` (Capcom / SF6 standard).
-  - **Up Priority**: `L+R = Neutral`, `D+U = Up` (Classic Hitbox standard).
-  - **Last Input Priority**: Most recent input overrides previous direction.
-- ⚡ **Sub-Millisecond Low Latency**: Tethered USB connection via ADB TCP reverse socket forwarding (`TCP_NODELAY`, 24-byte binary packet framing).
-- 🌈 **RGB Edge Lighting & Haptics**: Customizable screen-edge RGB glow cycle, touch-responsive lighting, and adjustable haptic feedback (1–50ms).
-- 💾 **Multi-Slot Layout Editor**: Save and load custom button configurations across 3 independent layout slots.
-- 🖥️ **Cross-Platform Server**: Single `virtualhit_server.py` auto-detects the host OS and uses `evdev/uinput` on Linux or `ViGEmBus/vgamepad` on Windows.
+- 🏎️ **Racing Controls & Analog Triggers (`v2` 26-byte Protocol)**:
+  - **Steering Wheel (`LX` Axis)**: Configurable steering angle (`120°`, `180°`, `300°`, `360°`, or `Infinite` visual spin), top position indicator, and optional Auto-Reset.
+  - **Analog Throttle (`RT`) & Brake (`LT`) Pedals**: Individual sliders or an optional **Combined (`LT`/`RT`) Slider** with configurable center deadzone. Supports **Vertical / Horizontal** orientation, **Invert**, **Maintain Power**, and **Detect Other Slider** (`Off` / `Decrease` / `Increase`).
+- 🧭 **Gyroscope Support (`TYPE_GAME_ROTATION_VECTOR`)**:
+  - Enable tilt control on the **Steering Wheel (`X`)**, **Combined Pedal (`Y`)**, or **Joysticks (`LS`/`RS` with independent `X`/`Y` axis toggles)**.
+  - Includes a **`GYRO 0` Recalibration Button** with a live moving sensor dot and adjustable max tilt angle (`15°–60°`).
+- 🎛️ **Orbital Halo Disc Pads (`DPad` & `ABXY Pad`)**:
+  - **DPad Disc**: Pointer-locked single-touch 8-directional rose with Orbital Halo track, floating cardinal pods, and diagonal radial ticks. Supports SOCD cleaning.
+  - **ABXY Pad**: Multi-touch 8-directional action disc allowing simultaneous opposing inputs.
+- 🕹️ **Analog Joysticks (`LS` & `RS`)**:
+  - Full 360° analog joystick control with dynamic thumbstick knob motion, crosshair rendering, and optional gyroscope axis mapping.
+- ✏️ **Floating On-Canvas Editor & Sidebar Settings Menu**:
+  - Left-sidebar categorized settings (`Connection`, `Appearance & Lights`, `Layout Editor`, `Gameplay & Haptics`) with a **Hue + Saturation Wheel + Brightness** color picker.
+  - Draggable, expandable **Minimalist Pill** popup when selecting elements in Edit Mode (`Size`, `Normal`/`Pressed` colors, `Round`/`Square`, `Set Default`, `Exit Editor`, `Delete`, plus racing/gyro options).
+  - **3 Default Layout Slots**: `Custom 1` (Default Hitbox), `Custom 2` (Gamepad), `Custom 3` (Racing).
+- ⚡ **Rapid-Fire Turbo, SOCD Cleaning, RGB Edge Lighting & Haptics**:
+  - Turbo (`1–20 Hz`), SOCD (`Neutral`, `Up Priority`, `Last Input Priority`), edge lighting, and adjustable vibration (`1–50ms`).
+- 🖥️ **Cross-Platform Server**: Single `virtualhit_server.py` auto-detects the host OS (`evdev/uinput` on Linux or `ViGEmBus/vgamepad` on Windows) and supports both v1 (24B) and v2 (26B analog trigger) packets.
 
 ---
 
@@ -141,13 +138,11 @@
 
 ## 🎨 Controls & Customization
 
-- **Settings Gear (Top Right)**: Tap the top-right corner to open the settings panel.
+- **Settings Gear (Top Right)**: Tap the top-right corner to open the sidebar settings panel.
   - **Connection**: Host IP and Port (default `127.0.0.1:8888` for USB).
-  - **Appearance**: Background HSV color picker, Edge Lighting mode, speed & custom RGB sliders.
-  - **Layout Editor**: Interactive Edit Mode (drag & resize buttons), Add Button modal — includes `DPad Disc`, `ABXY Pad`, `L3`, `R3`, `Left Stick LJ`, `Right Stick RJ`.
-  - **Turbo Settings**: Rapid-fire speed slider (1–20 Hz) and global Turbo toggle.
-  - **SOCD Rules**: Toggle Neutral, Up Priority, or Last Input Priority.
-  - **Haptics**: Toggle vibration feedback and intensity (1–50ms).
+  - **Appearance & Lights**: Background **Custom Color** (Hue Wheel + Brightness), Edge Glow, speed, and **Default / Custom Color** light modes.
+  - **Layout Editor**: 3 layout slots (`Default Hitbox`, `Gamepad`, `Racing`), Interactive Edit Mode with floating **Minimalist Pill** popup, and Add Element modal (including `Steering Wheel`, `Throttle/Brake/Combined Pedals`, `Gyro Reset`, `DPad/ABXY Rose`, `LS/RS`).
+  - **Gameplay & Haptics**: SOCD rules, Turbo settings (`1–20 Hz`), Vibration intensity (`1–50ms`), and Gyroscope max tilt angle (`15°–60°`) + Reset to 0.
 
 ---
 
@@ -161,7 +156,7 @@
 |   +-----------------------------------------------------+   |
 |   | SOCDCleaner (Neutral / Up Priority / Last Win)      |   |
 |   +-----------------------------------------------------+   |
-|   | SocketClient (TCP_NODELAY, 24-byte Binary Framing)  |   |
+|   | SocketClient (TCP_NODELAY, 26-byte v2 Binary Framing) |   |
 +------------------------------|------------------------------+
                                | USB Cable (ADB TCP Tunnel)
 +------------------------------v------------------------------+
@@ -181,35 +176,32 @@
 
 # 🌐 Español
 
-**VirtualHit** (v1.4.0) es un sistema de control virtual tipo Hitbox / Leverless / Gamepad de alto rendimiento y latencia ultra baja para juegos de pelea en **Linux y Windows**, usando cualquier dispositivo Android (**Android 7.1.1 Nougat o superior**) conectado por USB.
+**VirtualHit** (v1.5.0) es un sistema de control virtual tipo Hitbox / Leverless / Gamepad / Volante de alto rendimiento y latencia ultra baja para juegos en **Linux y Windows**, usando cualquier dispositivo Android (**Android 7.1.1 Nougat o superior**) conectado por USB.
 
 > 📐 **¿Buscas la arquitectura técnica completa, especificación de protocolos o tokens de diseño?** Consulta el documento [DESIGN.md](DESIGN.md).
 
 ---
 
-## 🌟 Características en v1.4.0
+## 🌟 Características en v1.5.0
 
-- 🕹️ **Joysticks Analógicos (Stick Izquierdo `LJ` y Derecho `RJ`)**:
-  - Control analógico de 360° con animación de knob, retícula visual y física de regreso al centro.
-  - Transmite valores de 16 bits con signo (`-32767` a `32767`) en un protocolo binario de 24 bytes.
-- 🎛️ **Elementos Disc Pad (DPad y ABXY Pad)**:
-  - **DPad Disc**: Un solo dedo, bloqueado al disco, 8 direcciones al estilo del control Elite de Xbox. Las zonas diagonales disparan combinaciones de bits cardinales y pasan por limpieza SOCD.
-  - **ABXY Pad**: Multi-táctil, cada dedo activa su zona independientemente, permitiendo combinaciones simultáneas opuestas (ej. X+B o A+Y). Sin limpieza SOCD.
-  - Ambos elementos soportan modo **Círculo (arco de rosa)** y **Cuadrado (cuadrícula 3×3)**, etiquetas solo en cardinales e iluminación de 3 segmentos en diagonales.
-- ⚡ **Motor de Turbo Rapid-Fire**:
-  - Mantén `TM` y toca cualquier botón de acción para activar el turbo (`⚡`).
-  - Velocidad configurable (1–20 Hz) con interruptor global.
-- 🎮 **Layout y Colores Estilo Xbox**:
-  - Colores oficiales: **A** (Verde), **B** (Rojo), **X** (Azul), **Y** (Amarillo), **LB**, **LT**, **RB**, **RT**, **HOME**, **TM**.
-  - Reconocido por Steam Input, `evdev` de Linux y ViGEmBus de Windows como controlador virtual Xbox 360.
-- 🧹 **Limpieza SOCD**:
-  - **Neutral**: `I+D = Neutral`, `A+B = Neutral` (estándar Capcom / SF6).
-  - **Prioridad Arriba**: `I+D = Neutral`, `A+B = Arriba` (estándar Hitbox clásico).
-  - **Última Entrada Gana**: El input más reciente reemplaza al anterior.
-- ⚡ **Latencia Ultra Baja**: Conexión USB via ADB con reenvío TCP inverso (`TCP_NODELAY`, tramas de 24 bytes).
-- 🌈 **Iluminación RGB e Hápticos**: Glow RGB en el borde de la pantalla, iluminación reactiva al toque, retroalimentación háptica ajustable (1–50ms).
-- 💾 **Editor de Layout Multi-Ranura**: Guarda y carga configuraciones personalizadas en 3 ranuras independientes.
-- 🖥️ **Servidor Multi-Plataforma**: `virtualhit_server.py` detecta el sistema operativo automáticamente y usa `evdev/uinput` en Linux o `ViGEmBus/vgamepad` en Windows.
+- 🏎️ **Controles de Carreras y Gatillos Analógicos (Protocolo `v2` de 26 bytes)**:
+  - **Volante (Eje `LX`)**: Ángulo configurable (`120°`, `180°`, `300°`, `360°` o giro visual `Infinito`), indicador superior de posición y opción de Auto-Centrado.
+  - **Pedales Analógicos de Acelerador (`RT`) y Freno (`LT`)**: Sliders individuales o **Slider Combinado (`LT`/`RT`)** opcional con zona muerta central configurable. Soporta orientación **Vertical / Horizontal**, **Invertir**, **Mantener potencia** y **Detectar otro slider** (`Off` / `Decrease` / `Increase`).
+- 🧭 **Modo Giroscopio (`TYPE_GAME_ROTATION_VECTOR`)**:
+  - Activa el control por inclinación en el **Volante (Eje `X`)**, **Slider Combinado (Eje `Y`)** o **Joysticks (`LS`/`RS` con toggles independientes para Eje `X` y Eje `Y`)**.
+  - Incluye botón **`GYRO 0`** con puntito móvil en vivo para recalibrar el centro a `0` y rango de inclinación ajustable (`15°–60°`).
+- 🎛️ **Elementos Disc Pad Orbital Halo (`DPad` y `ABXY Pad`)**:
+  - **DPad Disc**: Un solo dedo, bloqueado al disco, 8 direcciones con aro orbital, pods cardinales y marcas diagonales. Pasa por limpieza SOCD.
+  - **ABXY Pad**: Multi-táctil para combinaciones simultáneas independientes. Sin limpieza SOCD.
+- 🕹️ **Joysticks Analógicos (`LS` y `RS`)**:
+  - Control analógico de 360° con retícula visual, física de regreso al centro y mapeo opcional al giroscopio.
+- ✏️ **Editor Flotante y Menú con Barra Lateral**:
+  - Menú organizado en barra lateral izquierda (`Connection`, `Appearance & Lights`, `Layout Editor`, `Gameplay & Haptics`) con selector de color **Rueda de Tono (Hue) + Brillo**.
+  - Popup flotante arrastrable y expandible (**Minimalist Pill + Drawer**) al seleccionar un botón en modo edición (`Size`, colores `Normal`/`Pressed`, `Round`/`Square`, `Set Default`, `Exit Editor`, `Delete` y opciones de carreras/giroscopio).
+  - **3 Ranuras de Layout por defecto**: `Custom 1` (Hitbox), `Custom 2` (Gamepad), `Custom 3` (Racing).
+- ⚡ **Turbo, Limpieza SOCD, Iluminación RGB e Hápticos**:
+  - Turbo (`1–20 Hz`), SOCD (`Neutral`, `Prioridad Arriba`, `Última Entrada`), iluminación de bordes y vibración ajustable (`1–50ms`).
+- 🖥️ **Servidor Multi-Plataforma**: `virtualhit_server.py` detecta el sistema operativo (`evdev/uinput` en Linux o `ViGEmBus/vgamepad` en Windows) y soporta paquetes v1 (24B) y v2 (26B con gatillos analógicos).
 
 ---
 
@@ -322,13 +314,11 @@
 
 ## 🎨 Controles y Personalización
 
-- **Engrane de Configuración (Esquina Superior Derecha)**: Toca la esquina superior derecha para abrir el panel de ajustes.
-  - **Conexión**: IP del servidor y puerto (predeterminado `127.0.0.1:8888` para USB).
-  - **Apariencia**: Selector de color HSV del fondo, modo de iluminación de bordes, velocidad y sliders RGB personalizados.
-  - **Editor de Layout**: Modo de edición interactivo (arrastra y redimensiona botones), modal para agregar botones — incluye `DPad Disc`, `ABXY Pad`, `L3`, `R3`, `LJ`, `RJ`.
-  - **Configuración de Turbo**: Slider de velocidad (1–20 Hz) e interruptor global.
-  - **Reglas SOCD**: Cambiar entre Neutral, Prioridad Arriba o Última Entrada Gana.
-  - **Hápticos**: Activar retroalimentación de vibración e intensidad (1–50ms).
+- **Engrane de Configuración (Esquina Superior Derecha)**: Toca la esquina superior derecha para abrir el menú lateral.
+  - **Connection**: IP del servidor y puerto (predeterminado `127.0.0.1:8888` para USB).
+  - **Appearance & Lights**: **Custom Color** de fondo (Rueda Hue + Brillo), Edge Glow, velocidad y modos **Default / Custom Color**.
+  - **Layout Editor**: 3 ranuras (`Default Hitbox`, `Gamepad`, `Racing`), modo edición con popup flotante (**Minimalist Pill**), y modal para agregar elementos (`Steering Wheel`, `Pedals`, `Gyro Reset`, `DPad/ABXY Rose`, `LS/RS`).
+  - **Gameplay & Haptics**: Reglas SOCD, Turbo (`1–20 Hz`), intensidad de vibración (`1–50ms`) y ángulo máximo de giroscopio (`15°–60°`) + Reiniciar a 0.
 
 ---
 
@@ -342,7 +332,7 @@
 |   +-----------------------------------------------------+   |
 |   | SOCDCleaner (Neutral / Prioridad Arriba / Último)   |   |
 |   +-----------------------------------------------------+   |
-|   | SocketClient (TCP_NODELAY, tramas binarias 24 bytes) |  |
+|   | SocketClient (TCP_NODELAY, tramas binarias 26 bytes v2)|  |
 +------------------------------|------------------------------+
                                | Cable USB (Túnel ADB TCP)
 +------------------------------v------------------------------+

@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -27,6 +28,7 @@ public class FloatingEditorPopup extends FrameLayout {
 
     private final LinearLayout cardContainer;
     private final LinearLayout drawerContainer;
+    private final LinearLayout extraPropsRow;
 
     private final TextView txtSelectedLabel;
     private final SeekBar sbSize;
@@ -219,16 +221,24 @@ public class FloatingEditorPopup extends FrameLayout {
         drawerContainer.addView(btnExitEditor);
         drawerContainer.addView(btnDelete);
 
-        // Wrap divider + drawer so divider only shows when expanded
+        // Wrap divider + drawer + extra racing/gyro row
+        extraPropsRow = new LinearLayout(context);
+        extraPropsRow.setOrientation(LinearLayout.HORIZONTAL);
+        extraPropsRow.setGravity(Gravity.CENTER_VERTICAL);
+        extraPropsRow.setPadding(dpToPx(context, 12), 0, dpToPx(context, 12), dpToPx(context, 10));
+        extraPropsRow.setVisibility(GONE);
+
         LinearLayout drawerWrapper = new LinearLayout(context);
         drawerWrapper.setOrientation(LinearLayout.VERTICAL);
         drawerWrapper.addView(divider);
         drawerWrapper.addView(drawerContainer);
+        drawerWrapper.addView(extraPropsRow);
         // Tie visibility to drawerContainer via helper
         btnExpand.setOnClickListener(v -> {
             isDrawerExpanded = !isDrawerExpanded;
             drawerContainer.setVisibility(isDrawerExpanded ? VISIBLE : GONE);
             divider.setVisibility(isDrawerExpanded ? VISIBLE : GONE);
+            refreshExtraPropsRow();
             btnExpand.setText(isDrawerExpanded ? "▴" : "▾");
             updateContainerBackground(isDrawerExpanded);
         });
@@ -254,7 +264,7 @@ public class FloatingEditorPopup extends FrameLayout {
         txtSizeVal.setText(String.valueOf(r));
         updateSwatches();
 
-        boolean lockShape = button.isDisc || button.isJoystick;
+        boolean lockShape = button.isShapeLocked();
         rgShape.setAlpha(lockShape ? 0.35f : 1.0f);
         rbRound.setEnabled(!lockShape);
         rbSquare.setEnabled(!lockShape);
@@ -266,7 +276,123 @@ public class FloatingEditorPopup extends FrameLayout {
             rbRound.setChecked(!isSq);
         }
 
+        refreshExtraPropsRow();
         updatingUi = false;
+    }
+
+    private void refreshExtraPropsRow() {
+        extraPropsRow.removeAllViews();
+        if (!isDrawerExpanded || currentButton == null) {
+            extraPropsRow.setVisibility(GONE);
+            return;
+        }
+        Context ctx = getContext();
+        boolean hasExtra = false;
+
+        if (currentButton.isSteeringWheel) {
+            hasExtra = true;
+            String angLabel = currentButton.wheelAngleLimit <= 0 ? "Angle: ∞" : ("Angle: " + currentButton.wheelAngleLimit + "°");
+            Button btnAngle = createDrawerActionButton(ctx, angLabel, "#1E293B", "#475569", Color.WHITE, v -> {
+                int[] opts = new int[]{120, 180, 300, 360, -1};
+                int idx = 0;
+                for (int i = 0; i < opts.length; i++) {
+                    if (opts[i] == currentButton.wheelAngleLimit) { idx = (i + 1) % opts.length; break; }
+                }
+                currentButton.wheelAngleLimit = opts[idx];
+                hitboxView.postInvalidate();
+                refreshExtraPropsRow();
+            });
+            CheckBox cbReset = createCompactCheck(ctx, "Auto-Reset", currentButton.wheelAutoReset, checked -> {
+                currentButton.wheelAutoReset = checked;
+            });
+            CheckBox cbGyro = createCompactCheck(ctx, "Gyro (X)", currentButton.gyroEnabled, checked -> {
+                currentButton.gyroEnabled = checked;
+                currentButton.gyroAxisX = true;
+                currentButton.gyroAxisY = false;
+            });
+            extraPropsRow.addView(btnAngle);
+            extraPropsRow.addView(cbReset);
+            extraPropsRow.addView(cbGyro);
+        } else if (currentButton.isPedal) {
+            hasExtra = true;
+            CheckBox cbHoriz = createCompactCheck(ctx, "Horiz", currentButton.pedalHorizontal, checked -> {
+                currentButton.pedalHorizontal = checked;
+                hitboxView.postInvalidate();
+            });
+            CheckBox cbInv = createCompactCheck(ctx, "Invert", currentButton.pedalInvert, checked -> {
+                currentButton.pedalInvert = checked;
+                hitboxView.postInvalidate();
+            });
+            CheckBox cbMaint = createCompactCheck(ctx, "Maintain", currentButton.pedalMaintain, checked -> {
+                currentButton.pedalMaintain = checked;
+                if (!checked) currentButton.pedalValue = 0f;
+                hitboxView.postInvalidate();
+                refreshExtraPropsRow();
+            });
+            extraPropsRow.addView(cbHoriz);
+            extraPropsRow.addView(cbInv);
+            extraPropsRow.addView(cbMaint);
+
+            if (currentButton.pedalType == HitboxButton.PEDAL_COMBINED) {
+                Button btnDz = createDrawerActionButton(ctx, "DZ: " + Math.round(currentButton.combinedDeadzone * 100) + "%",
+                        "#1E293B", "#475569", Color.WHITE, v -> {
+                    float[] dzOpts = new float[]{0.0f, 0.05f, 0.08f, 0.12f, 0.18f};
+                    int idx = 0;
+                    for (int i = 0; i < dzOpts.length; i++) {
+                        if (Math.abs(dzOpts[i] - currentButton.combinedDeadzone) < 0.02f) { idx = (i + 1) % dzOpts.length; break; }
+                    }
+                    currentButton.combinedDeadzone = dzOpts[idx];
+                    hitboxView.postInvalidate();
+                    refreshExtraPropsRow();
+                });
+                CheckBox cbGyro = createCompactCheck(ctx, "Gyro (Y)", currentButton.gyroEnabled, checked -> {
+                    currentButton.gyroEnabled = checked;
+                    currentButton.gyroAxisX = false;
+                    currentButton.gyroAxisY = true;
+                });
+                extraPropsRow.addView(btnDz);
+                extraPropsRow.addView(cbGyro);
+            } else if (currentButton.pedalMaintain) {
+                String[] dNames = new String[]{"Detect: Off", "Detect: Dec", "Detect: Inc"};
+                Button btnDet = createDrawerActionButton(ctx, dNames[currentButton.pedalDetectMode],
+                        "#1E293B", "#475569", Color.WHITE, v -> {
+                    currentButton.pedalDetectMode = (currentButton.pedalDetectMode + 1) % 3;
+                    refreshExtraPropsRow();
+                });
+                extraPropsRow.addView(btnDet);
+            }
+        } else if (currentButton.isJoystick) {
+            hasExtra = true;
+            CheckBox cbGyro = createCompactCheck(ctx, "Use Gyro", currentButton.gyroEnabled, checked -> {
+                currentButton.gyroEnabled = checked;
+                if (checked && !currentButton.gyroAxisX && !currentButton.gyroAxisY) {
+                    currentButton.gyroAxisX = true;
+                    currentButton.gyroAxisY = true;
+                }
+                refreshExtraPropsRow();
+            });
+            extraPropsRow.addView(cbGyro);
+            if (currentButton.gyroEnabled) {
+                extraPropsRow.addView(createCompactCheck(ctx, "Axis X", currentButton.gyroAxisX, c -> currentButton.gyroAxisX = c));
+                extraPropsRow.addView(createCompactCheck(ctx, "Axis Y", currentButton.gyroAxisY, c -> currentButton.gyroAxisY = c));
+            }
+        }
+
+        extraPropsRow.setVisibility(hasExtra ? VISIBLE : GONE);
+    }
+
+    private interface OnCheckChanged {
+        void onChanged(boolean checked);
+    }
+
+    private CheckBox createCompactCheck(Context ctx, String label, boolean initial, OnCheckChanged cb) {
+        CheckBox box = new CheckBox(ctx);
+        box.setText(label);
+        box.setTextColor(Color.WHITE);
+        box.setTextSize(11);
+        box.setChecked(initial);
+        box.setOnCheckedChangeListener((bv, isChecked) -> cb.onChanged(isChecked));
+        return box;
     }
 
     private void updateSwatches() {

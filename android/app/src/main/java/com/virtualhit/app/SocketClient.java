@@ -14,7 +14,7 @@ public class SocketClient {
     
     // Header & Command Constants matching server protocol
     private static final byte[] MAGIC_HEADER = new byte[]{(byte) 0x56, (byte) 0x48}; // 'V', 'H'
-    private static final byte PROTOCOL_VERSION = 1;
+    private static final byte PROTOCOL_VERSION = 2;
     private static final byte CMD_INPUT_UPDATE = 1;
     private static final byte CMD_SOCD_CHANGE = 3;
 
@@ -82,18 +82,26 @@ public class SocketClient {
     }
 
     public void sendButtonMask(final int mask) {
-        sendInputState(mask, (short) 0, (short) 0, (short) 0, (short) 0);
+        sendInputState(mask, (short) 0, (short) 0, (short) 0, (short) 0, 0, 0);
     }
 
     public void sendInputState(final int mask, final short lx, final short ly, final short rx, final short ry) {
+        sendInputState(mask, lx, ly, rx, ry, 0, 0);
+    }
+
+    public void sendInputState(final int mask, final short lx, final short ly, final short rx, final short ry,
+                               final int lt, final int rt) {
         if (!isConnected.get()) return;
+
+        final int ltByte = Math.max(0, Math.min(255, lt));
+        final int rtByte = Math.max(0, Math.min(255, rt));
 
         networkExecutor.execute(() -> {
             if (!isConnected.get() || outputStream == null) return;
             try {
                 sequenceNumber++;
-                // 24-byte Binary Packet:
-                // Header (2B: 'VH') | Version (1B) | Cmd (1B) | Sequence (4B) | Mask (4B) | LX (2B) | LY (2B) | RX (2B) | RY (2B) | Timestamp (4B)
+                // 26-byte Binary Packet (v2):
+                // Header (2B: 'VH') | Version (1B) | Cmd (1B) | Sequence (4B) | Mask (4B) | LX (2B) | LY (2B) | RX (2B) | RY (2B) | LT (1B) | RT (1B) | Timestamp (4B)
                 outputStream.write(MAGIC_HEADER);
                 outputStream.writeByte(PROTOCOL_VERSION);
                 outputStream.writeByte(CMD_INPUT_UPDATE);
@@ -103,6 +111,8 @@ public class SocketClient {
                 outputStream.writeShort(ly);
                 outputStream.writeShort(rx);
                 outputStream.writeShort(ry);
+                outputStream.writeByte(ltByte);
+                outputStream.writeByte(rtByte);
                 outputStream.writeInt((int) (System.currentTimeMillis() & 0xFFFFFFFFL));
                 outputStream.flush();
             } catch (IOException e) {
@@ -124,6 +134,12 @@ public class SocketClient {
                 outputStream.writeByte(CMD_SOCD_CHANGE);
                 outputStream.writeInt(sequenceNumber);
                 outputStream.writeInt(mode);
+                outputStream.writeShort(0);
+                outputStream.writeShort(0);
+                outputStream.writeShort(0);
+                outputStream.writeShort(0);
+                outputStream.writeByte(0);
+                outputStream.writeByte(0);
                 outputStream.writeInt(0);
                 outputStream.flush();
             } catch (IOException e) {

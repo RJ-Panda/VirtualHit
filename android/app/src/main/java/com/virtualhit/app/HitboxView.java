@@ -97,7 +97,8 @@ public class HitboxView extends View {
 
     private OnSettingsClickListener settingsClickListener;
     private OnLayoutChangeListener layoutChangeListener;
-    private int pendingLayoutType = 1; // 0 = none/custom/empty, 1 = hitbox, 2 = gamepad
+    private int pendingLayoutType = 1; // 0 = none/custom/empty, 1 = hitbox, 2 = gamepad, 3 = racing
+    private GyroController gyroController;
 
     public interface OnSettingsClickListener {
         void onSettingsClick();
@@ -145,7 +146,74 @@ public class HitboxView extends View {
         paintEdgeLight.setStyle(Paint.Style.STROKE);
         paintEdgeLight.setStrokeWidth(28.0f);
 
+        gyroController = new GyroController(context);
+        gyroController.setListener((gx, gy) -> {
+            if (!isEditMode) {
+                applyGyroInputs(gx, gy);
+            } else {
+                postInvalidate();
+            }
+        });
+
         createDefaultButtons();
+    }
+
+    public GyroController getGyroController() {
+        return gyroController;
+    }
+
+    public void recalibrateGyro() {
+        if (gyroController != null) {
+            gyroController.recalibrate();
+            postInvalidate();
+        }
+    }
+
+    public void startGyro() {
+        if (gyroController != null) gyroController.start();
+    }
+
+    public void stopGyro() {
+        if (gyroController != null) gyroController.stop();
+    }
+
+    private void applyGyroInputs(float gx, float gy) {
+        boolean changed = false;
+        for (HitboxButton btn : buttons) {
+            if (!btn.gyroEnabled || btn.isPressed()) continue;
+
+            if (btn.isSteeringWheel) {
+                float maxA = (btn.wheelAngleLimit <= 0) ? 360f : btn.wheelAngleLimit;
+                btn.wheelDeg = gx * maxA;
+                btn.wheelVisualDeg = btn.wheelDeg;
+                leftStickLx = (short) Math.max(-32767, Math.min(32767, Math.round(gx * 32767f)));
+                changed = true;
+            } else if (btn.isJoystick) {
+                float nx = btn.gyroAxisX ? gx : 0f;
+                float ny = btn.gyroAxisY ? gy : 0f;
+                float maxR = btn.radius * 0.85f;
+                btn.knobX = btn.cx + nx * maxR;
+                btn.knobY = btn.cy + ny * maxR;
+                short sx = (short) Math.max(-32767, Math.min(32767, Math.round(nx * 32767f)));
+                short sy = (short) Math.max(-32767, Math.min(32767, Math.round(ny * 32767f)));
+                if (btn.bitFlag == HitboxButton.BIT_LEFT_STICK || btn.id.startsWith("LEFT_STICK")) {
+                    leftStickLx = sx;
+                    leftStickLy = sy;
+                } else {
+                    rightStickRx = sx;
+                    rightStickRy = sy;
+                }
+                changed = true;
+            } else if (btn.isPedal && btn.pedalType == HitboxButton.PEDAL_COMBINED) {
+                float val = btn.pedalInvert ? -gy : gy;
+                btn.pedalValue = Math.max(-1f, Math.min(1f, val));
+                changed = true;
+            }
+        }
+        if (changed) {
+            sendCurrentState();
+            postInvalidate();
+        }
     }
 
     public boolean isTurboEnabledGlobal() {
@@ -350,8 +418,17 @@ public class HitboxView extends View {
         );
         btn.cx = getWidth() > 0 ? getWidth() * 0.5f : 400;
         btn.cy = getHeight() > 0 ? getHeight() * 0.5f : 300;
-        float baseRadius = getWidth() > 0 ? Math.min(getWidth(), getHeight()) * 0.082f : 60;
-        btn.setCircleBounds(btn.cx, btn.cy, baseRadius);
+        float unit = getWidth() > 0 ? Math.min(getWidth(), getHeight()) : 600;
+        if (bitFlag == HitboxButton.BIT_STEERING_WHEEL) {
+            btn.setCircleBounds(btn.cx, btn.cy, unit * 0.28f);
+        } else if (bitFlag == HitboxButton.BIT_PEDAL_THROTTLE || bitFlag == HitboxButton.BIT_PEDAL_BRAKE || bitFlag == HitboxButton.BIT_PEDAL_COMBINED) {
+            btn.setRectBounds(btn.cx, btn.cy, unit * 0.11f, unit * 0.50f);
+            btn.isPillShape = false;
+        } else if (bitFlag == HitboxButton.BIT_GYRO_RESET) {
+            btn.setCircleBounds(btn.cx, btn.cy, unit * 0.09f);
+        } else {
+            btn.setCircleBounds(btn.cx, btn.cy, unit * 0.082f);
+        }
         btn.isDuplicate = true;
         btn.captureDefaults();
 
@@ -629,6 +706,110 @@ public class HitboxView extends View {
         }
     }
 
+    public void createRacingButtons() {
+        pendingLayoutType = 3;
+        buttons.clear();
+        leftStickLx = 0;
+        leftStickLy = 0;
+        rightStickRx = 0;
+        rightStickRy = 0;
+
+        int cBumperNorm = Color.parseColor("#2D2436");
+        int cBumperPress = Color.parseColor("#FF0055");
+        int cAuxNorm = Color.parseColor("#151D2A");
+        int cAuxPress = Color.parseColor("#FFB300");
+
+        HitboxButton wheel = new HitboxButton("WHEEL", "WHEEL", "STEER",
+                HitboxButton.BIT_STEERING_WHEEL, Color.parseColor("#1E293B"), Color.parseColor("#00E5FF"), Color.parseColor("#00E5FF"));
+
+        HitboxButton dpad = new HitboxButton("DPAD_DISC", "D-Pad", "",
+                HitboxButton.BIT_UP | HitboxButton.BIT_DOWN | HitboxButton.BIT_LEFT | HitboxButton.BIT_RIGHT,
+                Color.parseColor("#1E293B"), Color.parseColor("#00B099"), Color.parseColor("#00B099"));
+        dpad.isDisc = true;
+        dpad.discType = HitboxButton.DiscType.DPAD;
+
+        HitboxButton abxy = new HitboxButton("ABXY_DISC", "ABXY Pad", "",
+                HitboxButton.BIT_LP | HitboxButton.BIT_MP | HitboxButton.BIT_LK | HitboxButton.BIT_MK,
+                Color.parseColor("#1E293B"), Color.parseColor("#00E5FF"), Color.parseColor("#00E5FF"));
+        abxy.isDisc = true;
+        abxy.discType = HitboxButton.DiscType.ABXY;
+
+        HitboxButton rightStick = new HitboxButton("RIGHT_STICK", "RS", "CAMERA",
+                HitboxButton.BIT_RIGHT_STICK, Color.parseColor("#1E293B"), Color.parseColor("#00B099"), Color.parseColor("#00B099"));
+
+        HitboxButton brakePedal = new HitboxButton("PEDAL_LT", "LT", "BRAKE",
+                HitboxButton.BIT_PEDAL_BRAKE, Color.parseColor("#1E2E40"), Color.parseColor("#00B0FF"), Color.parseColor("#00B0FF"));
+        HitboxButton throttlePedal = new HitboxButton("PEDAL_RT", "RT", "THROTTLE",
+                HitboxButton.BIT_PEDAL_THROTTLE, Color.parseColor("#1E2E40"), Color.parseColor("#00FF88"), Color.parseColor("#00FF88"));
+
+        buttons.add(wheel);
+        buttons.add(dpad);
+        buttons.add(abxy);
+        buttons.add(rightStick);
+        buttons.add(brakePedal);
+        buttons.add(throttlePedal);
+
+        buttons.add(new HitboxButton("AP", "LB", "LB", HitboxButton.BIT_AP, cBumperNorm, cBumperPress, cBumperPress));
+        buttons.add(new HitboxButton("HP", "RB", "RB", HitboxButton.BIT_HP, cBumperNorm, cBumperPress, cBumperPress));
+
+        buttons.add(new HitboxButton("SEL", "SEL", "COIN", HitboxButton.BIT_SELECT, cAuxNorm, cAuxPress, cAuxPress));
+        buttons.add(new HitboxButton("HOM", "HOME", "HOME", HitboxButton.BIT_HOME, cAuxNorm, cAuxPress, cAuxPress));
+        buttons.add(new HitboxButton("STA", "STA", "OPTIONS", HitboxButton.BIT_START, cAuxNorm, cAuxPress, cAuxPress));
+        buttons.add(new HitboxButton("TPAD", "TM", "TURBO", HitboxButton.BIT_TOUCHPAD, cAuxNorm, cAuxPress, cAuxPress));
+
+        if (getWidth() > 0 && getHeight() > 0) {
+            layoutRacingPositions(getWidth(), getHeight());
+        }
+        setSelectedButton(null);
+        postInvalidate();
+    }
+
+    private void layoutRacingPositions(int w, int h) {
+        float u = Math.min(w, h);
+        float wheelR = u * 0.34f;
+        float discR = u * 0.155f;
+        float stickR = u * 0.13f;
+        float sliderThick = u * 0.11f;
+        float sliderLen = h * 0.52f;
+        float sliderCenterX = w * 0.84f;
+        float sliderGap = sliderThick * 0.85f;
+        float auxW = u * 0.105f;
+        float auxH = u * 0.060f;
+        float paddleW = u * 0.15f;
+        float paddleH = u * 0.085f;
+
+        for (HitboxButton btn : buttons) {
+            if (btn.id.equals("WHEEL")) {
+                btn.setCircleBounds(w * 0.175f, h * 0.56f, wheelR);
+            } else if (btn.id.equals("DPAD_DISC")) {
+                btn.setCircleBounds(w * 0.415f, h * 0.42f, discR);
+            } else if (btn.id.equals("ABXY_DISC")) {
+                btn.setCircleBounds(w * 0.595f, h * 0.42f, discR);
+            } else if (btn.id.equals("RIGHT_STICK")) {
+                btn.setCircleBounds(w * 0.505f, h * 0.76f, stickR);
+            } else if (btn.id.equals("PEDAL_LT")) {
+                btn.setRectBounds(sliderCenterX - sliderGap, h * 0.41f, sliderThick, sliderLen);
+                btn.isPillShape = false;
+            } else if (btn.id.equals("PEDAL_RT")) {
+                btn.setRectBounds(sliderCenterX + sliderGap, h * 0.41f, sliderThick, sliderLen);
+                btn.isPillShape = false;
+            } else if (btn.id.equals("AP")) {
+                btn.setRectBounds(sliderCenterX - u * 0.10f, h * 0.84f, paddleW, paddleH);
+            } else if (btn.id.equals("HP")) {
+                btn.setRectBounds(sliderCenterX + u * 0.10f, h * 0.84f, paddleW, paddleH);
+            } else if (btn.id.equals("SEL")) {
+                btn.setRectBounds(w * 0.312f, h * 0.11f, auxW, auxH);
+            } else if (btn.id.equals("HOM")) {
+                btn.setRectBounds(w * 0.437f, h * 0.11f, auxW, auxH);
+            } else if (btn.id.equals("STA")) {
+                btn.setRectBounds(w * 0.562f, h * 0.11f, auxW, auxH);
+            } else if (btn.id.equals("TPAD")) {
+                btn.setRectBounds(w * 0.687f, h * 0.11f, auxW, auxH);
+            }
+            btn.captureDefaults();
+        }
+    }
+
     public void createDefaultButtons() {
         pendingLayoutType = 1;
         buttons.clear();
@@ -697,6 +878,8 @@ public class HitboxView extends View {
             layoutDefaultPositions(w, h);
         } else if (pendingLayoutType == 2 && (buttons.isEmpty() || buttons.get(0).cx == 0)) {
             layoutGamepadPositions(w, h);
+        } else if (pendingLayoutType == 3 && (buttons.isEmpty() || buttons.get(0).cx == 0)) {
+            layoutRacingPositions(w, h);
         }
     }
 
@@ -832,6 +1015,63 @@ public class HitboxView extends View {
         }
     }
 
+    private void updateWheelFromPointer(HitboxButton wheel, float px, float py, boolean isInitialDown) {
+        float curAngle = (float) Math.atan2(py - wheel.cy, px - wheel.cx);
+        if (isInitialDown) {
+            wheel.wheelPrevTouchAngle = curAngle;
+            return;
+        }
+        float diff = (float) Math.toDegrees(curAngle - wheel.wheelPrevTouchAngle);
+        if (diff > 180f) diff -= 360f;
+        if (diff < -180f) diff += 360f;
+        wheel.wheelPrevTouchAngle = curAngle;
+
+        wheel.wheelVisualDeg += diff;
+        if (wheel.wheelAngleLimit <= 0) {
+            // Infinite visual spin, output clamped at +/- 360 deg
+            wheel.wheelDeg = Math.max(-360f, Math.min(360f, wheel.wheelDeg + diff));
+            leftStickLx = (short) Math.max(-32767, Math.min(32767, Math.round((wheel.wheelDeg / 360f) * 32767f)));
+        } else {
+            float maxA = wheel.wheelAngleLimit;
+            wheel.wheelDeg = Math.max(-maxA, Math.min(maxA, wheel.wheelDeg + diff));
+            wheel.wheelVisualDeg = wheel.wheelDeg;
+            leftStickLx = (short) Math.max(-32767, Math.min(32767, Math.round((wheel.wheelDeg / maxA) * 32767f)));
+        }
+    }
+
+    private void updatePedalFromPointer(HitboxButton pedal, float px, float py) {
+        float effW = pedal.getEffectiveWidth();
+        float effH = pedal.getEffectiveHeight();
+        float len = pedal.pedalHorizontal ? effW : effH;
+        float pad = Math.min(24f, len * 0.12f);
+        float half = Math.max(10f, len / 2f - pad);
+
+        if (pedal.pedalType == HitboxButton.PEDAL_COMBINED) {
+            float norm = pedal.pedalHorizontal ? (px - pedal.cx) / half : (py - pedal.cy) / half;
+            if (pedal.pedalInvert) norm = -norm;
+            pedal.pedalValue = Math.max(-1f, Math.min(1f, norm));
+        } else {
+            float norm = pedal.pedalHorizontal
+                    ? (px - (pedal.cx - half)) / (half * 2f)
+                    : ((pedal.cy + half) - py) / (half * 2f);
+            if (pedal.pedalInvert) norm = 1f - norm;
+            norm = Math.max(0f, Math.min(1f, norm));
+
+            float oldVal = pedal.pedalValue;
+            float delta = norm - oldVal;
+            pedal.pedalValue = norm;
+
+            if (pedal.pedalMaintain && pedal.pedalDetectMode != HitboxButton.DETECT_OFF && Math.abs(delta) > 0.002f) {
+                float sign = (pedal.pedalDetectMode == HitboxButton.DETECT_DECREASE) ? -1f : 1f;
+                for (HitboxButton other : buttons) {
+                    if (other != pedal && other.isPedal && other.pedalType != HitboxButton.PEDAL_COMBINED && other.pedalValue > 0f) {
+                        other.pedalValue = Math.max(0f, Math.min(1f, other.pedalValue + sign * Math.abs(delta) * 0.6f));
+                    }
+                }
+            }
+        }
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
@@ -924,6 +1164,12 @@ public class HitboxView extends View {
 
                         if (btn.isJoystick) {
                             updateJoystickOffset(btn, px, py);
+                        } else if (btn.isSteeringWheel) {
+                            updateWheelFromPointer(btn, px, py, true);
+                        } else if (btn.isPedal) {
+                            updatePedalFromPointer(btn, px, py);
+                        } else if (btn.isGyroReset && newlyPressed) {
+                            recalibrateGyro();
                         }
                     }
                     break; // Captured by this element
@@ -935,18 +1181,20 @@ public class HitboxView extends View {
                 float px = event.getX(p);
                 float py = event.getY(p);
 
-                // Check if this pointer is locked to a joystick
-                boolean isJoystickPointer = false;
+                // Check if this pointer is locked to a joystick, wheel, or pedal
+                boolean isAnalogPointer = false;
                 for (HitboxButton btn : buttons) {
-                    if (btn.isJoystick && btn.containsPointer(pId)) {
-                        updateJoystickOffset(btn, px, py);
+                    if ((btn.isJoystick || btn.isSteeringWheel || btn.isPedal) && btn.containsPointer(pId)) {
+                        if (btn.isJoystick) updateJoystickOffset(btn, px, py);
+                        else if (btn.isSteeringWheel) updateWheelFromPointer(btn, px, py, false);
+                        else updatePedalFromPointer(btn, px, py);
                         buttonStateChanged = true;
-                        isJoystickPointer = true;
+                        isAnalogPointer = true;
                         break;
                     }
                 }
 
-                if (isJoystickPointer) continue;
+                if (isAnalogPointer) continue;
 
                 // Check if this pointer belongs to a disc
                 boolean isDiscPointer = false;
@@ -961,9 +1209,9 @@ public class HitboxView extends View {
 
                 if (isDiscPointer) continue;
 
-                // Non-joystick, non-disc pointer: restore gliding behavior for regular buttons
+                // Non-analog, non-disc pointer: restore gliding behavior for regular buttons
                 for (HitboxButton btn : buttons) {
-                    if (btn.isJoystick || btn.isDisc) continue; // never glide into joysticks or discs
+                    if (btn.isJoystick || btn.isDisc || btn.isSteeringWheel || btn.isPedal || btn.isGyroReset) continue;
                     boolean inside = btn.contains(px, py);
                     boolean hadPointer = btn.containsPointer(pId);
                     if (inside && !hadPointer) {
@@ -984,7 +1232,25 @@ public class HitboxView extends View {
                 } else if (btn.containsPointer(actionPointerId)) {
                     btn.removePointer(actionPointerId);
                     if (btn.isJoystick && !btn.isPressed()) {
-                        resetJoystickOffset(btn);
+                        if (btn.gyroEnabled && gyroController != null) {
+                            applyGyroInputs(gyroController.getNormX(), gyroController.getNormY());
+                        } else {
+                            resetJoystickOffset(btn);
+                        }
+                    } else if (btn.isSteeringWheel && !btn.isPressed()) {
+                        if (btn.gyroEnabled && gyroController != null) {
+                            applyGyroInputs(gyroController.getNormX(), gyroController.getNormY());
+                        } else if (btn.wheelAutoReset) {
+                            btn.wheelDeg = 0f;
+                            btn.wheelVisualDeg = 0f;
+                            leftStickLx = 0;
+                        }
+                    } else if (btn.isPedal && !btn.isPressed()) {
+                        if (btn.pedalType == HitboxButton.PEDAL_COMBINED && btn.gyroEnabled && gyroController != null) {
+                            applyGyroInputs(gyroController.getNormX(), gyroController.getNormY());
+                        } else if (!btn.pedalMaintain) {
+                            btn.pedalValue = 0f;
+                        }
                     }
                     buttonStateChanged = true;
                 }
@@ -1004,8 +1270,30 @@ public class HitboxView extends View {
     private void sendCurrentState() {
         int rawMask = 0;
         boolean tmActive = isTmHeld();
+        int ltAnalog = 0;
+        int rtAnalog = 0;
 
         for (HitboxButton btn : buttons) {
+            if (btn.isPedal) {
+                if (btn.pedalType == HitboxButton.PEDAL_THROTTLE) {
+                    rtAnalog = Math.max(rtAnalog, Math.round(Math.max(0f, Math.min(1f, btn.pedalValue)) * 255f));
+                } else if (btn.pedalType == HitboxButton.PEDAL_BRAKE) {
+                    ltAnalog = Math.max(ltAnalog, Math.round(Math.max(0f, Math.min(1f, btn.pedalValue)) * 255f));
+                } else if (btn.pedalType == HitboxButton.PEDAL_COMBINED) {
+                    float dz = btn.combinedDeadzone;
+                    float v = btn.pedalValue;
+                    if (Math.abs(v) > dz) {
+                        float mag = (Math.abs(v) - dz) / Math.max(0.01f, 1f - dz);
+                        int val255 = Math.max(0, Math.min(255, Math.round(mag * 255f)));
+                        if (v < 0) ltAnalog = Math.max(ltAnalog, val255);
+                        else rtAnalog = Math.max(rtAnalog, val255);
+                    }
+                }
+                continue;
+            }
+            if (btn.isSteeringWheel || btn.isGyroReset || btn.isJoystick) {
+                continue;
+            }
             if (btn.isDisc) {
                 rawMask |= btn.getActiveMask();
             } else if (btn.isPressed()) {
@@ -1022,10 +1310,13 @@ public class HitboxView extends View {
             }
         }
 
+        if ((rawMask & HitboxButton.BIT_AK) != 0) ltAnalog = 255;
+        if ((rawMask & HitboxButton.BIT_HK) != 0) rtAnalog = 255;
+
         int cleanedMask = socdCleaner.clean(rawMask);
 
         if (socketClient != null) {
-            socketClient.sendInputState(cleanedMask, leftStickLx, leftStickLy, rightStickRx, rightStickRy);
+            socketClient.sendInputState(cleanedMask, leftStickLx, leftStickLy, rightStickRx, rightStickRy, ltAnalog, rtAnalog);
         }
     }
 
@@ -1274,6 +1565,39 @@ public class HitboxView extends View {
 
             boolean isSquare = (btn.shape == HitboxButton.Shape.SQUARE || btn.isPillShape);
 
+            // Steering Wheel Rendering
+            if (btn.isSteeringWheel) {
+                drawSteeringWheel(canvas, btn, pressed);
+                if (isEditMode && btn == selectedButton) {
+                    canvas.drawCircle(btn.cx, btn.cy, btn.radius + 10, paintSelection);
+                }
+                continue;
+            }
+
+            // Pedal Slider Rendering (Throttle / Brake / Combined)
+            if (btn.isPedal) {
+                drawPedalSlider(canvas, btn, pressed);
+                if (isEditMode && btn == selectedButton) {
+                    RectF selRect = new RectF(
+                            btn.cx - effW / 2.0f - 10,
+                            btn.cy - effH / 2.0f - 10,
+                            btn.cx + effW / 2.0f + 10,
+                            btn.cy + effH / 2.0f + 10
+                    );
+                    canvas.drawRoundRect(selRect, 16, 16, paintSelection);
+                }
+                continue;
+            }
+
+            // Gyro Reset Button Rendering (with live sensor dot)
+            if (btn.isGyroReset) {
+                drawGyroResetButton(canvas, btn, pressed);
+                if (isEditMode && btn == selectedButton) {
+                    canvas.drawCircle(btn.cx, btn.cy, btn.radius + 10, paintSelection);
+                }
+                continue;
+            }
+
             // Special Canvas Rendering for Joysticks
             if (btn.isJoystick) {
                 paintFill.setColor(btn.normalColor);
@@ -1293,8 +1617,8 @@ public class HitboxView extends View {
                     canvas.drawCircle(btn.cx, btn.cy, btn.radius + 10, paintSelection);
                 }
 
-                float kx = pressed ? btn.knobX : btn.cx;
-                float ky = pressed ? btn.knobY : btn.cy;
+                float kx = (pressed || btn.gyroEnabled) ? btn.knobX : btn.cx;
+                float ky = (pressed || btn.gyroEnabled) ? btn.knobY : btn.cy;
                 if (kx == 0 && ky == 0) { kx = btn.cx; ky = btn.cy; }
                 float knobRadius = btn.radius * 0.48f;
 
@@ -1461,6 +1785,213 @@ public class HitboxView extends View {
         gearPaint.setStrokeWidth(5.0f);
         canvas.drawCircle(gearX, gearY, 20, gearPaint);
         canvas.drawCircle(gearX, gearY, 8, gearPaint);
+    }
+
+    private void drawSteeringWheel(Canvas canvas, HitboxButton btn, boolean pressed) {
+        canvas.save();
+        canvas.translate(btn.cx, btn.cy);
+        canvas.rotate(btn.wheelVisualDeg);
+
+        if (pressed || btn.gyroEnabled) {
+            Paint rimGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rimGlow.setStyle(Paint.Style.STROKE);
+            rimGlow.setStrokeWidth(btn.radius * 0.25f);
+            rimGlow.setColor(btn.pressedColor);
+            rimGlow.setAlpha(68);
+            canvas.drawCircle(0, 0, btn.radius * 0.90f, rimGlow);
+        }
+
+        Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rimPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeWidth(btn.radius * 0.19f);
+        rimPaint.setColor(btn.normalColor);
+        canvas.drawCircle(0, 0, btn.radius * 0.88f, rimPaint);
+
+        paintStroke.setColor(pressed ? btn.pressedColor : Color.parseColor("#475569"));
+        canvas.drawCircle(0, 0, btn.radius, paintStroke);
+
+        // 3-spoke racing wheel
+        Paint spokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        spokePaint.setStyle(Paint.Style.STROKE);
+        spokePaint.setStrokeCap(Paint.Cap.ROUND);
+        spokePaint.setStrokeWidth(btn.radius * 0.13f);
+        spokePaint.setColor(Color.parseColor("#2A3548"));
+        canvas.drawLine(0, 0, btn.radius * 0.80f, 0, spokePaint);
+        canvas.drawLine(0, 0, -btn.radius * 0.80f, 0, spokePaint);
+        canvas.drawLine(0, 0, 0, btn.radius * 0.80f, spokePaint);
+
+        // Center Hub
+        paintFill.setColor(Color.parseColor("#151923"));
+        canvas.drawCircle(0, 0, btn.radius * 0.24f, paintFill);
+        paintStroke.setColor(Color.parseColor("#00B099"));
+        canvas.drawCircle(0, 0, btn.radius * 0.24f, paintStroke);
+
+        // Top Position Indicator Stripe
+        Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        markerPaint.setStyle(Paint.Style.FILL);
+        markerPaint.setColor(pressed ? Color.parseColor("#00FF88") : Color.parseColor("#FF0055"));
+        RectF marker = new RectF(-btn.radius * 0.065f, -btn.radius * 1.01f, btn.radius * 0.065f, -btn.radius * 0.76f);
+        canvas.drawRoundRect(marker, 6, 6, markerPaint);
+
+        canvas.restore();
+
+        if (showButtonText) {
+            paintTextSub.setTextSize(btn.radius * 0.20f);
+            String angText = btn.wheelAngleLimit <= 0
+                    ? ("∞ " + Math.round(btn.wheelVisualDeg) + "°")
+                    : (Math.round(btn.wheelDeg) + "°");
+            canvas.drawText(angText, btn.cx, btn.cy + btn.radius + btn.radius * 0.24f, paintTextSub);
+        }
+    }
+
+    private void drawPedalSlider(Canvas canvas, HitboxButton btn, boolean pressed) {
+        float w = btn.getEffectiveWidth();
+        float h = btn.getEffectiveHeight();
+        float left = btn.cx - w / 2f;
+        float top = btn.cy - h / 2f;
+        RectF trackRect = new RectF(left, top, left + w, top + h);
+
+        paintFill.setColor(Color.parseColor("#151923"));
+        canvas.drawRoundRect(trackRect, 14, 14, paintFill);
+        paintStroke.setColor(pressed ? Color.WHITE : Color.parseColor("#475569"));
+        canvas.drawRoundRect(trackRect, 14, 14, paintStroke);
+
+        boolean isHoriz = btn.pedalHorizontal;
+        float pad = Math.min(24f, (isHoriz ? w : h) * 0.12f);
+
+        if (btn.pedalType == HitboxButton.PEDAL_COMBINED) {
+            float val = btn.pedalValue; // -1..1
+            float dz = btn.combinedDeadzone;
+
+            // Center deadzone band
+            Paint dzPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dzPaint.setColor(Color.argb(42, 148, 163, 184));
+            if (isHoriz) {
+                float dzW = w * dz;
+                canvas.drawRect(btn.cx - dzW / 2f, top + 3, btn.cx + dzW / 2f, top + h - 3, dzPaint);
+            } else {
+                float dzH = h * dz;
+                canvas.drawRect(left + 3, btn.cy - dzH / 2f, left + w - 3, btn.cy + dzH / 2f, dzPaint);
+            }
+
+            // Active fill from center
+            if (Math.abs(val) > dz) {
+                int activeCol = val > 0 ? Color.parseColor("#00FF88") : Color.parseColor("#00B0FF");
+                paintGlow.setStyle(Paint.Style.FILL);
+                paintGlow.setColor(activeCol);
+                paintGlow.setAlpha(90);
+                float mapped = btn.pedalInvert ? -val : val;
+                if (isHoriz) {
+                    float half = (w - 6) / 2f;
+                    RectF fillR = mapped > 0
+                            ? new RectF(btn.cx, top + 3, btn.cx + half * mapped, top + h - 3)
+                            : new RectF(btn.cx + half * mapped, top + 3, btn.cx, top + h - 3);
+                    canvas.drawRect(fillR, paintGlow);
+                } else {
+                    float half = (h - 6) / 2f;
+                    RectF fillR = mapped > 0
+                            ? new RectF(left + 3, btn.cy, left + w - 3, btn.cy + half * mapped)
+                            : new RectF(left + 3, btn.cy + half * mapped, left + w - 3, btn.cy);
+                    canvas.drawRect(fillR, paintGlow);
+                }
+            }
+
+            // Thumb
+            float mapped = btn.pedalInvert ? -val : val;
+            float tx = isHoriz ? btn.cx + mapped * ((w - pad * 2f) / 2f) : btn.cx;
+            float ty = isHoriz ? btn.cy : btn.cy + mapped * ((h - pad * 2f) / 2f);
+            float tw = isHoriz ? 22f : w * 0.84f;
+            float th = isHoriz ? h * 0.84f : 22f;
+            RectF thumb = new RectF(tx - tw / 2f, ty - th / 2f, tx + tw / 2f, ty + th / 2f);
+
+            paintFill.setColor(Math.abs(val) <= dz ? Color.parseColor("#334155")
+                    : (val > 0 ? Color.parseColor("#00FF88") : Color.parseColor("#00B0FF")));
+            canvas.drawRoundRect(thumb, 8, 8, paintFill);
+            paintStroke.setColor(Color.WHITE);
+            canvas.drawRoundRect(thumb, 8, 8, paintStroke);
+
+            if (showButtonText) {
+                paintTextMain.setTextSize(Math.min(w, h) * 0.24f);
+                canvas.drawText(btn.pedalInvert ? "RT↕LT" : "LT↕RT", btn.cx, top - 10, paintTextMain);
+            }
+        } else {
+            float val = Math.max(0f, Math.min(1f, btn.pedalValue));
+
+            // Fill bar
+            if (val > 0.01f) {
+                paintGlow.setStyle(Paint.Style.FILL);
+                paintGlow.setColor(btn.pressedColor);
+                paintGlow.setAlpha(95);
+                if (isHoriz) {
+                    float fw = (w - 6) * val;
+                    float fx = btn.pedalInvert ? (left + w - 3 - fw) : (left + 3);
+                    canvas.drawRoundRect(new RectF(fx, top + 3, fx + fw, top + h - 3), 10, 10, paintGlow);
+                } else {
+                    float fh = (h - 6) * val;
+                    float fy = btn.pedalInvert ? (top + 3) : (top + h - 3 - fh);
+                    canvas.drawRoundRect(new RectF(left + 3, fy, left + w - 3, fy + fh), 10, 10, paintGlow);
+                }
+            }
+
+            // Thumb
+            float tx = btn.cx;
+            float ty = btn.cy;
+            if (isHoriz) {
+                float minX = left + pad;
+                float maxX = left + w - pad;
+                tx = btn.pedalInvert ? (maxX - val * (maxX - minX)) : (minX + val * (maxX - minX));
+            } else {
+                float minY = top + pad;
+                float maxY = top + h - pad;
+                ty = btn.pedalInvert ? (minY + val * (maxY - minY)) : (maxY - val * (maxY - minY));
+            }
+            float tw = isHoriz ? 22f : w * 0.84f;
+            float th = isHoriz ? h * 0.84f : 22f;
+            RectF thumb = new RectF(tx - tw / 2f, ty - th / 2f, tx + tw / 2f, ty + th / 2f);
+
+            paintFill.setColor(val > 0.02f ? btn.pressedColor : Color.parseColor("#232B3A"));
+            canvas.drawRoundRect(thumb, 8, 8, paintFill);
+            paintStroke.setColor(Color.WHITE);
+            canvas.drawRoundRect(thumb, 8, 8, paintStroke);
+
+            if (showButtonText) {
+                paintTextMain.setTextSize(Math.min(w, h) * 0.28f);
+                canvas.drawText(btn.label + " " + Math.round(val * 100) + "%", btn.cx, top - 10, paintTextMain);
+            }
+        }
+    }
+
+    private void drawGyroResetButton(Canvas canvas, HitboxButton btn, boolean pressed) {
+        paintFill.setColor(pressed ? btn.pressedColor : btn.normalColor);
+        paintStroke.setColor(pressed ? Color.WHITE : Color.parseColor("#475569"));
+        canvas.drawCircle(btn.cx, btn.cy, btn.radius, paintFill);
+        canvas.drawCircle(btn.cx, btn.cy, btn.radius, paintStroke);
+
+        // Crosshair ring
+        Paint crossP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        crossP.setStyle(Paint.Style.STROKE);
+        crossP.setStrokeWidth(2.0f);
+        crossP.setColor(Color.parseColor("#334155"));
+        canvas.drawCircle(btn.cx, btn.cy, btn.radius * 0.45f, crossP);
+        canvas.drawLine(btn.cx - btn.radius * 0.72f, btn.cy, btn.cx + btn.radius * 0.72f, btn.cy, crossP);
+        canvas.drawLine(btn.cx, btn.cy - btn.radius * 0.72f, btn.cx, btn.cy + btn.radius * 0.72f, crossP);
+
+        // Live moving gyro dot
+        float gx = gyroController != null ? gyroController.getNormX() : 0f;
+        float gy = gyroController != null ? gyroController.getNormY() : 0f;
+        float maxOffset = btn.radius * 0.68f;
+        float dotX = btn.cx + gx * maxOffset;
+        float dotY = btn.cy + gy * maxOffset;
+
+        Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        dotPaint.setStyle(Paint.Style.FILL);
+        dotPaint.setColor(Color.parseColor("#00E5FF"));
+        canvas.drawCircle(dotX, dotY, Math.max(6f, btn.radius * 0.16f), dotPaint);
+
+        if (showButtonText) {
+            paintTextSub.setTextSize(btn.radius * 0.28f);
+            canvas.drawText("GYRO 0", btn.cx, btn.cy + btn.radius + btn.radius * 0.30f, paintTextSub);
+        }
     }
 }
 

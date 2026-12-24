@@ -109,8 +109,8 @@ public class MainActivity extends AppCompatActivity implements SocketClient.Conn
                         hitboxView.createGamepadButtons();
                         Toast.makeText(MainActivity.this, "Loaded Custom 2 (Gamepad)", Toast.LENGTH_SHORT).show();
                     } else {
-                        hitboxView.clearAllButtons();
-                        Toast.makeText(MainActivity.this, "Loaded Custom 3 (Empty Canvas)", Toast.LENGTH_SHORT).show();
+                        hitboxView.createRacingButtons();
+                        Toast.makeText(MainActivity.this, "Loaded Custom 3 (Racing)", Toast.LENGTH_SHORT).show();
                     }
                     saveActiveLayoutPrefs();
                 } else {
@@ -222,6 +222,22 @@ public class MainActivity extends AppCompatActivity implements SocketClient.Conn
                 sidePanel.updateConnectionStatusPill();
             }
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (hitboxView != null) {
+            hitboxView.startGyro();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (hitboxView != null) {
+            hitboxView.stopGyro();
+        }
     }
 
     @Override

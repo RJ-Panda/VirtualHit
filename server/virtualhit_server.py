@@ -17,7 +17,7 @@ import platform
 
 # Protocol Constants
 MAGIC_HEADER = b'VH'  # 0x5648
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 CMD_INPUT_UPDATE = 1
 CMD_PING = 2
 CMD_SOCD_CHANGE = 3
@@ -113,7 +113,7 @@ class VirtualGamepadLinux:
             print("[!] Run: sudo chmod 666 /dev/uinput  OR  use setup_linux.sh")
             sys.exit(1)
 
-    def update_inputs(self, up, down, left, right, mask, lx=0, ly=0, rx=0, ry=0):
+    def update_inputs(self, up, down, left, right, mask, lx=0, ly=0, rx=0, ry=0, lt=0, rt=0):
         e = self._e
         self.ui.write(e.EV_ABS, e.ABS_X, lx)
         self.ui.write(e.EV_ABS, e.ABS_Y, ly)
@@ -130,17 +130,20 @@ class VirtualGamepadLinux:
         self.ui.write(e.EV_KEY, e.BTN_DPAD_LEFT,  1 if left  else 0)
         self.ui.write(e.EV_KEY, e.BTN_DPAD_RIGHT, 1 if right else 0)
 
+        lt_final = lt if lt > 0 else (255 if (mask & BTN_BIT_AK) else 0)
+        rt_final = rt if rt > 0 else (255 if (mask & BTN_BIT_HK) else 0)
+
         self.ui.write(e.EV_KEY, e.BTN_WEST,  1 if (mask & BTN_BIT_LP) else 0)
         self.ui.write(e.EV_KEY, e.BTN_NORTH, 1 if (mask & BTN_BIT_MP) else 0)
         self.ui.write(e.EV_KEY, e.BTN_TR,    1 if (mask & BTN_BIT_HP) else 0)
         self.ui.write(e.EV_KEY, e.BTN_TL,    1 if (mask & BTN_BIT_AP) else 0)
         self.ui.write(e.EV_KEY, e.BTN_SOUTH, 1 if (mask & BTN_BIT_LK) else 0)
         self.ui.write(e.EV_KEY, e.BTN_EAST,  1 if (mask & BTN_BIT_MK) else 0)
-        self.ui.write(e.EV_KEY, e.BTN_TR2,   1 if (mask & BTN_BIT_HK) else 0)
-        self.ui.write(e.EV_KEY, e.BTN_TL2,   1 if (mask & BTN_BIT_AK) else 0)
+        self.ui.write(e.EV_KEY, e.BTN_TR2,   1 if rt_final > 10 else 0)
+        self.ui.write(e.EV_KEY, e.BTN_TL2,   1 if lt_final > 10 else 0)
 
-        self.ui.write(e.EV_ABS, e.ABS_Z,  255 if (mask & BTN_BIT_AK) else 0)
-        self.ui.write(e.EV_ABS, e.ABS_RZ, 255 if (mask & BTN_BIT_HK) else 0)
+        self.ui.write(e.EV_ABS, e.ABS_Z,  lt_final)
+        self.ui.write(e.EV_ABS, e.ABS_RZ, rt_final)
 
         self.ui.write(e.EV_KEY, e.BTN_SELECT, 1 if (mask & BTN_BIT_SELECT) else 0)
         self.ui.write(e.EV_KEY, e.BTN_START,  1 if (mask & BTN_BIT_START)  else 0)
@@ -176,7 +179,7 @@ class VirtualGamepadWindows:
             print("[!] Make sure the ViGEmBus driver is installed.")
             sys.exit(1)
 
-    def update_inputs(self, up, down, left, right, mask, lx=0, ly=0, rx=0, ry=0):
+    def update_inputs(self, up, down, left, right, mask, lx=0, ly=0, rx=0, ry=0, lt=0, rt=0):
         vg = self._vg
         gp = self.gamepad
 
@@ -211,8 +214,10 @@ class VirtualGamepadWindows:
         gp.press_button(button=dpad)
 
         # Analog triggers (0..255 range)
-        gp.left_trigger(value=255 if (mask & BTN_BIT_AK) else 0)
-        gp.right_trigger(value=255 if (mask & BTN_BIT_HK) else 0)
+        lt_final = lt if lt > 0 else (255 if (mask & BTN_BIT_AK) else 0)
+        rt_final = rt if rt > 0 else (255 if (mask & BTN_BIT_HK) else 0)
+        gp.left_trigger(value=lt_final)
+        gp.right_trigger(value=rt_final)
 
         # Analog sticks — vgamepad expects -32768..32767
         gp.left_joystick(x_value=lx, y_value=-ly)   # Invert Y (vgamepad: up = positive)
@@ -307,7 +312,7 @@ def setup_adb_forwarding(port):
         return False
 
 
-def render_dashboard(client_ip, packets_cnt, pps, last_mask, up, down, left, right, socd_mode, lx=0, ly=0, rx=0, ry=0):
+def render_dashboard(client_ip, packets_cnt, pps, last_mask, up, down, left, right, socd_mode, lx=0, ly=0, rx=0, ry=0, lt=0, rt=0):
     def b(bit, name):
         return f"\033[1;32m[{name}]\033[0m" if (last_mask & bit) else f"\033[90m[{name}]\033[0m"
 
@@ -324,6 +329,7 @@ def render_dashboard(client_ip, packets_cnt, pps, last_mask, up, down, left, rig
         f"DIRECTIONS: {dir_l} {dir_d} {dir_r} {dir_u}  |  "
         f"PUNCH: {b(BTN_BIT_LP,'LP')} {b(BTN_BIT_MP,'MP')} {b(BTN_BIT_HP,'HP')} {b(BTN_BIT_AP,'AP')}  |  "
         f"KICK: {b(BTN_BIT_LK,'LK')} {b(BTN_BIT_MK,'MK')} {b(BTN_BIT_HK,'HK')} {b(BTN_BIT_AK,'AK')}  |  "
+        f"TRIG: LT({lt:03d}) RT({rt:03d})  |  "
         f"STICKS: L({lx:+06d},{ly:+06d}) R({rx:+06d},{ry:+06d})"
         f"\033[A"
     )
@@ -378,10 +384,11 @@ def main():
             pps_counter = 0
 
             buffer = bytearray()
-            # 24-byte Fixed Packet Format:
-            # Header(2B: 'VH') | Ver(1B) | Cmd(1B) | Seq(4B uint) | Mask(4B uint) | LX(2B) | LY(2B) | RX(2B) | RY(2B) | Timestamp(4B)
-            PACKET_SIZE = 24
-            pkt_struct = struct.Struct(">2sBBIIhhhhI")
+            # v1 = 24B, v2 = 26B (adds LT 1B, RT 1B unsigned 0..255)
+            PACKET_SIZE_V1 = 24
+            PACKET_SIZE_V2 = 26
+            pkt_struct_v1 = struct.Struct(">2sBBIIhhhhI")
+            pkt_struct_v2 = struct.Struct(">2sBBIIhhhhBBI")
 
             try:
                 while True:
@@ -392,13 +399,22 @@ def main():
 
                     buffer.extend(data)
 
-                    while len(buffer) >= PACKET_SIZE:
+                    while len(buffer) >= PACKET_SIZE_V1:
                         if buffer[0:2] != MAGIC_HEADER:
                             del buffer[0]
                             continue
 
-                        hdr, ver, cmd, seq, mask, lx, ly, rx, ry, ts = pkt_struct.unpack(buffer[:PACKET_SIZE])
-                        del buffer[:PACKET_SIZE]
+                        ver = buffer[2]
+                        if ver >= 2:
+                            if len(buffer) < PACKET_SIZE_V2:
+                                break
+                            hdr, ver, cmd, seq, mask, lx, ly, rx, ry, lt, rt, ts = pkt_struct_v2.unpack(buffer[:PACKET_SIZE_V2])
+                            del buffer[:PACKET_SIZE_V2]
+                        else:
+                            hdr, ver, cmd, seq, mask, lx, ly, rx, ry, ts = pkt_struct_v1.unpack(buffer[:PACKET_SIZE_V1])
+                            lt = 255 if (mask & BTN_BIT_AK) else 0
+                            rt = 255 if (mask & BTN_BIT_HK) else 0
+                            del buffer[:PACKET_SIZE_V1]
 
                         packets_cnt += 1
                         pps_counter += 1
@@ -410,7 +426,7 @@ def main():
                             raw_right = bool(mask & BTN_BIT_RIGHT)
 
                             up, down, left, right = cleaner.clean(raw_up, raw_down, raw_left, raw_right)
-                            gamepad.update_inputs(up, down, left, right, mask, lx, ly, rx, ry)
+                            gamepad.update_inputs(up, down, left, right, mask, lx, ly, rx, ry, lt, rt)
 
                             now = time.time()
                             if now - last_pps_time >= 1.0:
@@ -418,7 +434,7 @@ def main():
                                 pps_counter = 0
                                 last_pps_time = now
 
-                            render_dashboard(client_addr[0], packets_cnt, pps, mask, up, down, left, right, cleaner.mode, lx, ly, rx, ry)
+                            render_dashboard(client_addr[0], packets_cnt, pps, mask, up, down, left, right, cleaner.mode, lx, ly, rx, ry, lt, rt)
 
                         elif cmd == CMD_SOCD_CHANGE:
                             cleaner.mode = mask & 0x03
